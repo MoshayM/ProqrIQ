@@ -99,6 +99,7 @@ export default function Register() {
   const [showPassword, setShowPassword]       = useState(false)
   const [showConfirm, setShowConfirm]         = useState(false)
   const [submitError, setSubmitError]         = useState<string | null>(null)
+  const [tosAccepted, setTosAccepted]         = useState(false)
 
   useEffect(() => {
     if (isAuthenticated) navigate('/dashboard', { replace: true })
@@ -383,7 +384,43 @@ export default function Register() {
               <div className="rounded-lg bg-red-50 border border-red-100 px-4 py-3 text-sm text-red-700">{submitError}</div>
             )}
 
-            <Button type="submit" variant="navy" size="lg" className="w-full mt-1" loading={isSubmitting}>
+            {/* ToS consent checkbox */}
+            <label className="flex items-start gap-3 cursor-pointer select-none mt-2">
+              <div className="relative mt-0.5 flex-shrink-0">
+                <input
+                  type="checkbox"
+                  className="sr-only"
+                  checked={tosAccepted}
+                  onChange={e => setTosAccepted(e.target.checked)}
+                />
+                <div className={`w-4 h-4 rounded border-2 flex items-center justify-center transition-colors ${
+                  tosAccepted ? 'bg-[#1e2d4e] border-[#1e2d4e]' : 'bg-white border-[#c8d0de]'
+                }`}>
+                  {tosAccepted && (
+                    <svg className="w-2.5 h-2.5 text-white" viewBox="0 0 12 10" fill="none">
+                      <path d="M1 5l3.5 3.5L11 1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
+                  )}
+                </div>
+              </div>
+              <span className="text-xs text-[#6b7a99] leading-relaxed">
+                I have read and agree to the{' '}
+                <Link to="/terms" className="text-[#2d6ac8] underline hover:text-[#1e2d4e] transition-colors" onClick={e => e.stopPropagation()}>Terms of Service</Link>
+                {' '}and{' '}
+                <Link to="/privacy" className="text-[#2d6ac8] underline hover:text-[#1e2d4e] transition-colors" onClick={e => e.stopPropagation()}>Privacy Policy</Link>,
+                including the AI disclosure and data processing terms. I confirm I am authorised
+                to use this Service on behalf of my organisation.
+              </span>
+            </label>
+
+            <Button
+              type="submit"
+              variant="navy"
+              size="lg"
+              className="w-full mt-1"
+              loading={isSubmitting}
+              disabled={!tosAccepted || isSubmitting}
+            >
               {isSubmitting ? 'Creating account…' : 'Create account'}
             </Button>
           </form>
@@ -391,13 +428,6 @@ export default function Register() {
           <p className="text-center text-sm text-[#9aa3b2] mt-6">
             Already have an account?{' '}
             <Link to="/login" className="text-navy font-semibold hover:underline">Sign in</Link>
-          </p>
-
-          <p className="text-center text-xs text-[#b0b8c9] mt-4">
-            By creating an account you agree to our{' '}
-            <Link to="/terms" className="underline hover:text-[#4a5568] transition-colors">Terms of Service</Link>
-            {' '}and{' '}
-            <Link to="/privacy" className="underline hover:text-[#4a5568] transition-colors">Privacy Policy</Link>
           </p>
         </div>
       </motion.div>

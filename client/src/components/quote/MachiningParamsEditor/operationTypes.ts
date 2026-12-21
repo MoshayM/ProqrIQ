@@ -1,7 +1,7 @@
 // ─── Operation-type catalogue ─────────────────────────────────────────────────
-// Each entry describes one machining cycle-time step type (matching tset / the
-// reference screenshots).  Fields are split into two panels: "basic" (geometry)
-// and "detailed" (cutting conditions) to mirror the reference UI.
+// Each entry describes one machining cycle-time step type.
+// Fields are split into two panels: "basic" (geometry) and "detailed"
+// (cutting conditions).
 
 export type OperationCategory = 'milling' | 'turning' | 'drilling' | 'grinding' | 'other'
 
@@ -135,10 +135,10 @@ function turningDetailedFields(overrides: Partial<FieldDef>[] = []): FieldDef[] 
     MATERIAL_GROUP, SURFACE_FINISH,
     { key: 'machining_tool', label: 'Machining Tool', type: 'select', section: 'detailed',
       options: [
-        { value: 'std_indexable', label: 'Tset Standard Indexable Insert Turning Tool' },
-        { value: 'std_thread',    label: 'Tset Standard Thread Turning Tool' },
-        { value: 'std_pierce',    label: 'Tset Standard External Piercing Turning Tool' },
-        { value: 'std_pierce_int',label: 'Tset Standard Internal Piercing Turning Tool' },
+        { value: 'std_indexable', label: 'Standard Indexable Insert Turning Tool' },
+        { value: 'std_thread',    label: 'Standard Thread Turning Tool' },
+        { value: 'std_pierce',    label: 'Standard External Piercing Turning Tool' },
+        { value: 'std_pierce_int',label: 'Standard Internal Piercing Turning Tool' },
         { value: 'custom',        label: 'Custom tool' },
       ],
       defaultValue: 'std_indexable',
@@ -187,7 +187,7 @@ const TURNING_TYPES: OperationType[] = [
       { key: 'pitch_mm', label: 'Pitch', unit: 'mm', defaultValue: 2.5, type: 'number', min: 0.1, step: 0.25, section: 'basic' } as FieldDef,
       MATERIAL_GROUP, SURFACE_FINISH,
       { key: 'machining_tool', label: 'Machining Tool', type: 'select', section: 'detailed', defaultValue: 'std_thread',
-        options: [{ value: 'std_thread', label: 'Tset Standard Thread Turning Tool' }, { value: 'custom', label: 'Custom tool' }] } as FieldDef,
+        options: [{ value: 'std_thread', label: 'Standard Thread Turning Tool' }, { value: 'custom', label: 'Custom tool' }] } as FieldDef,
       { key: 'vc_m_per_min', label: 'Cutting speed (vc)', unit: 'm/min', defaultValue: 280, type: 'number', min: 1, step: 10, section: 'detailed' } as FieldDef,
       { key: 'threading_type', label: 'Threading type', type: 'text', defaultValue: 'M20', section: 'detailed' } as FieldDef,
       { key: 'num_layers', label: 'Number of layers', defaultValue: 1, type: 'number', min: 1, step: 1, section: 'detailed' } as FieldDef,
@@ -243,7 +243,7 @@ const TURNING_TYPES: OperationType[] = [
       { key: 'pitch_mm', label: 'Pitch', unit: 'mm', defaultValue: 2.5, type: 'number', min: 0.1, step: 0.25, section: 'basic' } as FieldDef,
       MATERIAL_GROUP, SURFACE_FINISH,
       { key: 'machining_tool', label: 'Machining Tool', type: 'select', section: 'detailed', defaultValue: 'std_thread',
-        options: [{ value: 'std_thread', label: 'Tset Standard Thread Turning Tool' }, { value: 'custom', label: 'Custom tool' }] } as FieldDef,
+        options: [{ value: 'std_thread', label: 'Standard Thread Turning Tool' }, { value: 'custom', label: 'Custom tool' }] } as FieldDef,
       { key: 'vc_m_per_min', label: 'Cutting speed (vc)', unit: 'm/min', defaultValue: 180, type: 'number', min: 1, step: 10, section: 'detailed' } as FieldDef,
       { key: 'threading_type', label: 'Threading type', type: 'text', defaultValue: 'M20', section: 'detailed' } as FieldDef,
       { key: 'num_layers', label: 'Number of layers', defaultValue: 1, type: 'number', min: 1, step: 1, section: 'detailed' } as FieldDef,
@@ -486,7 +486,7 @@ const DRILLING_TYPES: OperationType[] = [
       { key: 'diameter_mm',    label: 'Diameter',          unit: 'mm', defaultValue: 8,  type: 'number', min: 0.1, step: 0.5, section: 'basic' } as FieldDef,
       MATERIAL_GROUP,
       { key: 'machining_tool', label: 'Machining Tool', type: 'select', section: 'detailed', defaultValue: 'std_drill',
-        options: [{ value: 'std_drill', label: 'Tset Standard Drilling Tool' }, { value: 'custom', label: 'Custom tool' }] } as FieldDef,
+        options: [{ value: 'std_drill', label: 'Standard Drilling Tool' }, { value: 'custom', label: 'Custom tool' }] } as FieldDef,
       { key: 'fn_mm_per_rev',  label: 'Feed rate per revolution (fn)', unit: 'mm', defaultValue: 0.34, type: 'number', min: 0.01, step: 0.01, section: 'detailed' } as FieldDef,
       { key: 'vc_m_per_min',   label: 'Cutting speed (vc)', unit: 'm/min', defaultValue: 100, type: 'number', min: 1, step: 5, section: 'detailed' } as FieldDef,
       { key: 'drill_type',     label: 'Drill type', type: 'select', section: 'detailed', defaultValue: 'small',
@@ -506,7 +506,7 @@ const DRILLING_TYPES: OperationType[] = [
       { key: 'diameter_mm',   label: 'Maximum diameter (ream Ø)', unit: 'mm', defaultValue: 8, type: 'number', min: 0.1, step: 0.01, section: 'basic' } as FieldDef,
       MATERIAL_GROUP,
       { key: 'machining_tool', label: 'Machining Tool', type: 'select', section: 'detailed', defaultValue: 'std_reaming',
-        options: [{ value: 'std_reaming', label: 'Tset Standard Reaming Tool' }, { value: 'custom', label: 'Custom tool' }] } as FieldDef,
+        options: [{ value: 'std_reaming', label: 'Standard Reaming Tool' }, { value: 'custom', label: 'Custom tool' }] } as FieldDef,
       { key: 'fn_mm_per_rev', label: 'Feed per revolution (fn)', unit: 'mm', defaultValue: 0.60, type: 'number', min: 0.01, step: 0.01, section: 'detailed' } as FieldDef,
       { key: 'vc_m_per_min',  label: 'Cutting speed (vc)', unit: 'm/min', defaultValue: 100, type: 'number', min: 1, step: 5, section: 'detailed' } as FieldDef,
       { key: 'nose_angle_deg',label: 'Nose angle', unit: '°', defaultValue: 140, type: 'number', min: 90, max: 180, section: 'detailed' } as FieldDef,
@@ -538,7 +538,7 @@ const DRILLING_TYPES: OperationType[] = [
       { key: 'h_length_mm',  label: 'Thread length', unit: 'mm', defaultValue: 12, type: 'number', min: 0.1, section: 'basic' } as FieldDef,
       MATERIAL_GROUP,
       { key: 'machining_tool', label: 'Machining Tool', type: 'select', section: 'detailed', defaultValue: 'std_tap',
-        options: [{ value: 'std_tap', label: 'Tset Standard Thread Tapping Tool' }, { value: 'custom', label: 'Custom tool' }] } as FieldDef,
+        options: [{ value: 'std_tap', label: 'Standard Thread Tapping Tool' }, { value: 'custom', label: 'Custom tool' }] } as FieldDef,
       { key: 'vc_m_per_min', label: 'Cutting speed (vc)', unit: 'm/min', defaultValue: 30, type: 'number', min: 1, step: 5, section: 'detailed' } as FieldDef,
       TOOL_MOVE_TIME, OPERATIONS,
     ],

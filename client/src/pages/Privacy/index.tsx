@@ -15,12 +15,22 @@ const SECTIONS = [
     n: '01', icon: Shield, color: 'text-[#2d6ac8]', bg: 'bg-[#eff6ff]',
     title: 'Introduction',
     body: (
-      <p className="leading-relaxed">
-        ProqrIQ ("we", "the Service", reachable at <strong>ProqrIQ.com</strong>) is committed to handling
-        your data responsibly and in compliance with applicable privacy laws.
-        This Privacy Policy explains how we collect, use, store, and protect information
-        when you use our cost engineering and quotation platform.
-      </p>
+      <div className="space-y-3 text-sm leading-relaxed">
+        <p>
+          ProqrIQ ("we", "the Service", reachable at <strong>ProqrIQ.com</strong>) is committed to handling
+          your data responsibly and in compliance with applicable privacy laws.
+          This Privacy Policy explains how we collect, use, store, and protect information
+          when you use our cost engineering and quotation platform.
+        </p>
+        <p>
+          This policy is designed to comply with the{' '}
+          <strong>Digital Personal Data Protection Act 2023 (DPDP Act, India)</strong>, the{' '}
+          <strong>General Data Protection Regulation (GDPR, EU)</strong>, the{' '}
+          <strong>Information Technology Act 2000 (India)</strong>, and other applicable
+          data-protection laws. If there is a conflict between laws applicable in your
+          jurisdiction, the stricter obligation applies.
+        </p>
+      </div>
     ),
   },
   {
@@ -184,14 +194,33 @@ const SECTIONS = [
   },
   {
     n: '10', icon: Users, color: 'text-[#2d6ac8]', bg: 'bg-[#eff6ff]',
-    title: 'Your Rights',
+    title: 'Your Rights (DPDP / GDPR)',
     body: (
-      <p className="text-sm leading-relaxed">
-        Depending on your jurisdiction, you may have rights to access, correct, or request
-        deletion of your personal data. Please contact your system administrator to exercise
-        these rights. Administrators can view and manage user accounts through the Admin
-        section of the platform.
-      </p>
+      <div className="space-y-3 text-sm leading-relaxed">
+        <p>
+          Depending on your jurisdiction, you have the following rights over your personal data:
+        </p>
+        <ul className="space-y-2">
+          {[
+            ['Right of access', 'Request a copy of the personal data we hold about you.'],
+            ['Right to correction', 'Ask us to correct inaccurate or incomplete personal data.'],
+            ['Right to erasure', 'Request deletion of your personal data where it is no longer necessary, subject to our audit-retention obligations.'],
+            ['Right to data portability', 'Receive your data in a structured, machine-readable format where technically feasible.'],
+            ['Right to withdraw consent', 'Opt out of AI processing of your data at any time by contacting your system administrator.'],
+            ['Right to lodge a complaint', 'Under GDPR, lodge a complaint with your national Data Protection Authority. Under the DPDP Act, submit a grievance to the Data Protection Board of India.'],
+          ].map(([title, desc]) => (
+            <li key={title as string} className="flex gap-3 text-sm">
+              <CheckCircle2 className="w-4 h-4 text-[#22c55e] flex-shrink-0 mt-0.5" />
+              <span><strong className="text-[#0f1729]">{title}</strong> — {desc}</span>
+            </li>
+          ))}
+        </ul>
+        <p>
+          To exercise any of these rights, contact your system administrator or email{' '}
+          <strong>privacy@proqriq.com</strong>. We will respond within 30 days (or as required
+          by applicable law). Proof of identity may be required before processing requests.
+        </p>
+      </div>
     ),
   },
   {
@@ -320,7 +349,7 @@ export default function Privacy() {
               </div>
               <h1 className="text-3xl font-extrabold text-white tracking-tight">Privacy Policy</h1>
               <p className="text-[#8ba5c8] text-[14px] mt-2">
-                Last updated: August 2026 · Effective immediately · 12 sections
+                Last updated: December 2026 · Effective immediately · 12 sections
               </p>
             </div>
           </div>

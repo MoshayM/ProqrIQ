@@ -1235,6 +1235,11 @@ export default function Landing() {
             <span>© {new Date().getFullYear()} ProqrIQ. All rights reserved.</span>
             <span>AI-Powered Cost Engineering · On-premise · Built for industrial manufacturers</span>
           </div>
+          <p className="text-center text-[10px] text-[#b0b8c9] mt-3 leading-relaxed max-w-2xl mx-auto">
+            All cost estimates are AI-assisted and based on available engineering data.
+            They are for decision-support purposes only and must be validated by qualified engineers
+            before use in commercial quotations. ProqrIQ does not guarantee estimate accuracy.
+          </p>
         </div>
       </footer>
 

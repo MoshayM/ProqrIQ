@@ -93,12 +93,26 @@ const SECTIONS = [
             </div>
           ))}
         </div>
-        <p className="leading-relaxed text-[#374151]">
-          Subscriptions are billed monthly or annually. Annual plans are charged as a single
-          upfront payment. Payments are processed securely through <strong>Razorpay</strong>.
-          All fees are non-refundable except where required by applicable law. Plan changes
-          take effect immediately; downgrades apply at the end of the current billing cycle.
-        </p>
+        <div className="space-y-2.5 text-sm text-[#374151] leading-relaxed">
+          <p>
+            Subscriptions are billed monthly or annually. Annual plans are charged as a single
+            upfront payment. Payments are processed securely through <strong>Razorpay</strong>.
+            All prices are shown <strong>inclusive of applicable GST</strong> where required by
+            law. Plan changes take effect immediately; downgrades apply at the end of the current
+            billing cycle.
+          </p>
+          <p>
+            <strong>Pay-As-You-Go credits</strong> ($2 per quote token) are non-expiring and are
+            consumed before your monthly allowance. Credits are non-refundable once used.
+          </p>
+          <p>
+            <strong>Cancel anytime</strong> from the Billing section of the app — no cancellation
+            fees. Your plan remains active until the end of the current paid period.
+            Refunds for unused periods are issued only where required by applicable consumer
+            protection law (e.g., under the Australian Consumer Law or Indian Consumer
+            Protection Act 2019).
+          </p>
+        </div>
       </div>
     ),
   },
@@ -112,11 +126,14 @@ const SECTIONS = [
         </p>
         <ul className="space-y-2">
           {[
-            'Use the Service only for legitimate business purposes',
-            'Keep your login credentials and passkey confidential',
-            'Notify your administrator immediately of any suspected unauthorised access',
-            'Comply with all applicable laws and regulations',
-            'Not attempt to reverse-engineer, scrape, or abuse the AI rate limits of the platform',
+            'Use the Service only for lawful, legitimate business purposes — not for any illegal, fraudulent, or harmful activity',
+            'Provide accurate and complete input data (drawings, specifications, quantities) to obtain reliable AI estimates',
+            'Review and validate all AI-generated cost estimates with qualified engineers before use in commercial quotations or procurement decisions',
+            'Keep your login credentials and passkey confidential; you are responsible for all activity under your account',
+            'Notify your administrator immediately of any suspected unauthorised access or security incident',
+            'Comply with all applicable laws and regulations, including export control, data privacy, and intellectual property law',
+            'Not attempt to reverse-engineer, scrape, extract training data from, or abuse the rate limits of the platform',
+            'Not upload content that infringes third-party rights or that your organisation is not authorised to process',
           ].map(item => (
             <li key={item} className="flex gap-2.5 text-sm">
               <CheckCircle2 className="w-4 h-4 text-[#22c55e] flex-shrink-0 mt-0.5" />
@@ -134,22 +151,26 @@ const SECTIONS = [
       <div className="space-y-3 text-sm leading-relaxed">
         <p>
           The Service uses artificial intelligence — including the <strong>Anthropic Claude</strong>{' '}
-          model and optionally other configured AI providers — to generate cost estimates,
-          supplier suggestions, negotiation talking points, and Help Assistant responses.
+          model and optionally other configured AI providers — to generate <em>estimated</em> cost
+          breakdowns, supplier suggestions, negotiation talking points, and Help Assistant responses.
+          All cost outputs are clearly labelled as <strong>AI-estimated</strong> within the application.
         </p>
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex gap-3">
           <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
           <p className="text-[#92400e]">
-            All AI-generated content is <strong>for informational purposes only</strong> and must
-            be reviewed and validated by qualified engineers before use in commercial quotations
+            All AI-generated content is <strong>for informational and decision-support purposes only</strong>{' '}
+            and must be reviewed and validated by qualified engineers before use in commercial quotations
             or procurement decisions. Cost estimates with a confidence score below 70% are
-            withheld and replaced with clarification questions.
+            withheld and replaced with clarification questions. Confidence scores reflect model
+            certainty based on available engineering data — they are not a guarantee of accuracy.
           </p>
         </div>
         <p>
           ProqrIQ does not warrant the accuracy, completeness, or fitness for purpose of any
-          AI-generated output. You are responsible for providing complete and accurate input
-          data to obtain reliable estimates.
+          AI-generated output. You are solely responsible for providing complete and accurate
+          input data, and for any commercial decision made on the basis of AI estimates.
+          ProqrIQ expressly disclaims liability for financial losses arising from reliance on
+          unvalidated AI outputs.
         </p>
       </div>
     ),
@@ -228,13 +249,22 @@ const SECTIONS = [
   },
   {
     n: '11', icon: Scale, color: 'text-[#7c3aed]', bg: 'bg-[#f5f3ff]',
-    title: 'Governing Law',
+    title: 'Governing Law & Compliance',
     body: (
-      <p className="text-sm leading-relaxed">
-        These Terms shall be governed by and construed in accordance with applicable laws.
-        Any disputes arising under these Terms shall be resolved through good-faith
-        negotiation between the parties before any formal proceedings.
-      </p>
+      <div className="space-y-3 text-sm leading-relaxed">
+        <p>
+          These Terms shall be governed by and construed in accordance with the laws of India,
+          including the <strong>Information Technology Act 2000</strong>, the{' '}
+          <strong>Digital Personal Data Protection Act 2023 (DPDP Act)</strong>, and applicable
+          consumer protection regulations. Users accessing the Service from the European Union
+          may also have rights under the <strong>General Data Protection Regulation (GDPR)</strong>.
+        </p>
+        <p>
+          Any disputes arising under these Terms shall be resolved through good-faith
+          negotiation between the parties. If not resolved within 30 days, disputes may be
+          referred to the competent courts in India.
+        </p>
+      </div>
     ),
   },
   {
@@ -350,7 +380,7 @@ export default function Terms() {
               </div>
               <h1 className="text-3xl font-extrabold text-white tracking-tight">Terms of Service</h1>
               <p className="text-[#8ba5c8] text-[14px] mt-2">
-                Last updated: August 2026 · Effective immediately · 12 sections
+                Last updated: December 2026 · Effective immediately · 12 sections
               </p>
             </div>
           </div>
