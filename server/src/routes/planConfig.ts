@@ -66,13 +66,24 @@ const DEFAULT_SEEDS = [
   },
 ]
 
+const CURRENT_VERSION = '2026-12-21T00:00:00.000Z'
+
 async function ensureDefaults() {
-  const res = await client.execute('SELECT COUNT(*) FROM plan_configs')
-  const count = Number(res.rows[0][0] ?? 0)
-  if (count === 0) {
-    for (const seed of DEFAULT_SEEDS) {
-      await db.insert(planConfigs).values({ ...seed, id: crypto.randomUUID() })
-    }
+  // Check if we already have the current version for 'pro'
+  const check = await client.execute({
+    sql: `SELECT monthly_price_usd FROM plan_configs WHERE plan = 'pro' AND effective_from = ? LIMIT 1`,
+    args: [CURRENT_VERSION],
+  })
+
+  if (check.rows.length > 0) return // already up-to-date
+
+  // Either empty DB or stale prices — insert fresh versioned records
+  for (const seed of DEFAULT_SEEDS) {
+    await db.insert(planConfigs).values({
+      ...seed,
+      id:             crypto.randomUUID(),
+      effective_from: CURRENT_VERSION,
+    })
   }
 }
 
