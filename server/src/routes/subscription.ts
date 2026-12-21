@@ -6,6 +6,7 @@ import { db } from '../db'
 import {
   subscriptions,
   usageCounters,
+  users,
   organizations,
   organizationMembers,
   auditLog,
@@ -30,9 +31,17 @@ function getPeriodStart(): string {
 }
 
 const PLAN_LIMITS: Record<string, { quotes_per_month: number | null; bulk_batch_items: number; supplier_searches_per_month: number | null }> = {
-  free:         { quotes_per_month: 10,   bulk_batch_items: 10, supplier_searches_per_month: 0 },
-  pro:          { quotes_per_month: 200,  bulk_batch_items: 50, supplier_searches_per_month: null },
+  free:         { quotes_per_month: 5,    bulk_batch_items: 10, supplier_searches_per_month: 0 },
+  pro:          { quotes_per_month: 50,   bulk_batch_items: 50, supplier_searches_per_month: null },
   organization: { quotes_per_month: null, bulk_batch_items: 50, supplier_searches_per_month: null },
+}
+
+// PAYG credit packs (USD cents)
+const PAYG_PACKS: Record<number, number> = {
+  1:  200,   // $2.00
+  5:  900,   // $9.00
+  10: 1700,  // $17.00
+  25: 4000,  // $40.00
 }
 
 async function getOrCreateUsage(userId: string) {
@@ -86,6 +95,9 @@ router.get('/subscription', requireAuth, async (req: Request, res: Response) => 
     const usage = await getOrCreateUsage(userId)
     const limits = PLAN_LIMITS[plan] ?? PLAN_LIMITS.free
 
+    const userRow = await db.select({ payg_credits: users.payg_credits }).from(users).where(eq(users.id, userId)).limit(1)
+    const payg_credits = userRow[0]?.payg_credits ?? 0
+
     res.json({
       success: true,
       data: {
@@ -99,6 +111,7 @@ router.get('/subscription', requireAuth, async (req: Request, res: Response) => 
         current_period_end: sub?.current_period_end ?? null,
         usage,
         limits,
+        payg_credits,
       },
     })
   } catch (err) {
@@ -296,9 +309,17 @@ router.post('/subscription/razorpay/verify', requireAuth, async (req: Request, r
 // ─── Plan prices in paise (INR) for Order-based flow ─────────────────────────
 // No pre-created plan IDs needed — just RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET
 
+// $29/mo · $290/yr (Pro) | $99/mo · $990/yr (Unlimited)  — inc. GST
+// Stored as paise (INR); also used as USD cents in Stripe (amount field differs by gateway)
 const ORDER_PRICES_PAISE: Record<string, Record<string, number>> = {
-  pro:          { monthly: 399900,  annual: 3999000  }, // ₹3,999/mo · ₹39,990/yr
-  organization: { monthly: 1499900, annual: 14999000 }, // ₹14,999/mo · ₹1,49,990/yr
+  pro:          { monthly: 249000,  annual: 2490000  }, // ₹2,490/mo · ₹24,900/yr  (~$29/$290)
+  organization: { monthly: 829000,  annual: 8290000  }, // ₹8,290/mo · ₹82,900/yr  (~$99/$990)
+}
+
+// USD cents for Stripe
+const ORDER_PRICES_USD_CENTS: Record<string, Record<string, number>> = {
+  pro:          { monthly: 2900,  annual: 29000  }, // $29/mo · $290/yr
+  organization: { monthly: 9900,  annual: 99000  }, // $99/mo · $990/yr
 }
 
 // ─── POST /api/subscription/razorpay/create-order ────────────────────────────
@@ -433,6 +454,137 @@ router.post('/subscription/cancel', requireAuth, async (req: Request, res: Respo
     })
 
     res.json({ success: true })
+  } catch (err) {
+    res.status(500).json({ success: false, error: (err as Error).message })
+  }
+})
+
+// ─── POST /api/subscription/payg/checkout (Stripe one-time payment) ──────────
+
+router.post('/subscription/payg/checkout', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY
+    if (!STRIPE_SECRET_KEY) {
+      res.status(503).json({ success: false, error: 'Stripe not configured' })
+      return
+    }
+
+    const { qty } = req.body as { qty: number }
+    if (!qty || !PAYG_PACKS[qty]) {
+      res.status(400).json({ success: false, error: 'Invalid PAYG pack. Choose 1, 5, 10, or 25 credits.' })
+      return
+    }
+
+    const amountCents = PAYG_PACKS[qty]
+    const stripe     = new Stripe(STRIPE_SECRET_KEY)
+    const CLIENT_URL = process.env.CLIENT_URL ?? 'http://localhost:5173'
+
+    const session = await stripe.checkout.sessions.create({
+      mode: 'payment',
+      line_items: [{
+        quantity: 1,
+        price_data: {
+          currency: 'usd',
+          unit_amount: amountCents,
+          product_data: { name: `ProqrIQ PAYG Credits — ${qty} quote${qty > 1 ? 's' : ''}` },
+        },
+      }],
+      success_url: `${CLIENT_URL}/billing?payg_success=1`,
+      cancel_url:  `${CLIENT_URL}/billing?payg_canceled=1`,
+      metadata: { user_id: req.user!.id, payg_qty: String(qty) },
+    })
+
+    res.json({ success: true, data: { url: session.url } })
+  } catch (err) {
+    res.status(500).json({ success: false, error: (err as Error).message })
+  }
+})
+
+// ─── POST /api/subscription/payg/razorpay ────────────────────────────────────
+
+router.post('/subscription/payg/razorpay', requireAuth, async (req: Request, res: Response) => {
+  try {
+    if (!isRazorpayConfigured()) {
+      res.status(503).json({ success: false, error: 'Razorpay not configured' })
+      return
+    }
+
+    const { qty } = req.body as { qty: number }
+    if (!qty || !PAYG_PACKS[qty]) {
+      res.status(400).json({ success: false, error: 'Invalid PAYG pack. Choose 1, 5, 10, or 25 credits.' })
+      return
+    }
+
+    // Convert USD cents to INR paise approx (1 USD ≈ 83 INR)
+    const amountPaise = Math.round(PAYG_PACKS[qty] * 83)
+    const rzp     = getRazorpayClient()
+    const receipt = `payg_${req.user!.id.slice(0, 8)}_${qty}_${Date.now()}`.slice(0, 40)
+
+    const order = await rzp.orders.create({
+      amount:   amountPaise,
+      currency: 'INR',
+      receipt,
+      notes: { user_id: req.user!.id, payg_qty: String(qty) } as Record<string, string>,
+    })
+
+    res.json({
+      success: true,
+      data: {
+        order_id: order.id,
+        amount:   order.amount,
+        currency: order.currency,
+        key_id:   process.env.RAZORPAY_KEY_ID,
+      },
+    })
+  } catch (err) {
+    res.status(500).json({ success: false, error: (err as Error).message })
+  }
+})
+
+// ─── POST /api/subscription/payg/razorpay/verify ─────────────────────────────
+
+router.post('/subscription/payg/razorpay/verify', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const {
+      razorpay_payment_id,
+      razorpay_order_id,
+      razorpay_signature,
+    } = req.body as {
+      razorpay_payment_id: string
+      razorpay_order_id:   string
+      razorpay_signature:  string
+    }
+
+    if (!verifyOrderSignature(razorpay_order_id, razorpay_payment_id, razorpay_signature)) {
+      res.status(400).json({ success: false, error: 'Invalid payment signature' })
+      return
+    }
+
+    const rzp   = getRazorpayClient()
+    const order = await rzp.orders.fetch(razorpay_order_id) as { notes?: Record<string, string> }
+    const qty   = parseInt(order.notes?.payg_qty ?? '0', 10)
+
+    if (!qty || !PAYG_PACKS[qty]) {
+      res.status(400).json({ success: false, error: 'Invalid PAYG quantity in order' })
+      return
+    }
+
+    const userId = req.user!.id
+
+    // Add credits
+    const userRow = await db.select({ payg_credits: users.payg_credits }).from(users).where(eq(users.id, userId)).limit(1)
+    const current = userRow[0]?.payg_credits ?? 0
+    await db.update(users).set({ payg_credits: current + qty }).where(eq(users.id, userId))
+
+    await db.insert(auditLog).values({
+      user_id:     userId,
+      action:      'payg_credits_added',
+      entity_type: 'user',
+      entity_id:   userId,
+      details:     JSON.stringify({ qty, gateway: 'razorpay_order', razorpay_payment_id, razorpay_order_id }),
+    })
+
+    res.json({ success: true, data: { credits_added: qty, new_balance: current + qty } })
   } catch (err) {
     res.status(500).json({ success: false, error: (err as Error).message })
   }

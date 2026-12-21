@@ -21,6 +21,7 @@ export interface SubscriptionData {
     bulk_batch_items: number
     supplier_searches_per_month: number | null
   }
+  payg_credits: number
   predictedDaysRemaining: number | null
   canUse: (feature: 'bulk_costing' | 'assemblies' | 'supplier_search' | 'kb_management' | 'excel_export' | 'ai_cost_control') => boolean
 }
@@ -44,8 +45,8 @@ const PREVIEW_PLAN_MAP: Record<string, 'free' | 'pro' | 'organization'> = {
 }
 
 const PREVIEW_LIMITS: Record<string, { quotes_per_month: number | null; bulk_batch_items: number; supplier_searches_per_month: number | null }> = {
-  free:         { quotes_per_month: 10,   bulk_batch_items: 10,  supplier_searches_per_month: 0 },
-  pro:          { quotes_per_month: 200,  bulk_batch_items: 50,  supplier_searches_per_month: null },
+  free:         { quotes_per_month: 5,    bulk_batch_items: 10,  supplier_searches_per_month: 0 },
+  pro:          { quotes_per_month: 50,   bulk_batch_items: 50,  supplier_searches_per_month: null },
   organization: { quotes_per_month: null, bulk_batch_items: 50,  supplier_searches_per_month: null },
 }
 
@@ -68,6 +69,7 @@ export function useSubscription(): SubscriptionData & { isLoading: boolean; refe
       daysUntilRenewal:      null,
       usage:                 { quotes_used: 0, bulk_used: 0, supplier_searches_used: 0, ai_tokens_used: 0 },
       limits:                { quotes_per_month: null, bulk_batch_items: 50, supplier_searches_per_month: null },
+      payg_credits:          0,
       predictedDaysRemaining: null,
       canUse:                () => true,
       isLoading:             false,
@@ -112,10 +114,12 @@ export function useSubscription(): SubscriptionData & { isLoading: boolean; refe
   const limits = isPreview
     ? (PREVIEW_LIMITS[plan] ?? PREVIEW_LIMITS.free)
     : ((data as any)?.limits ?? {
-        quotes_per_month: 10,
+        quotes_per_month: 5,
         bulk_batch_items: 10,
         supplier_searches_per_month: 0,
       })
+
+  const payg_credits: number = isPreview ? 0 : ((data as any)?.payg_credits ?? 0)
 
   function canUse(feature: 'bulk_costing' | 'assemblies' | 'supplier_search' | 'kb_management' | 'excel_export' | 'ai_cost_control'): boolean {
     const required = FEATURE_PLAN_REQUIREMENTS[feature] ?? 'free'
@@ -142,6 +146,7 @@ export function useSubscription(): SubscriptionData & { isLoading: boolean; refe
     daysUntilRenewal,
     usage,
     limits,
+    payg_credits,
     predictedDaysRemaining,
     canUse,
     isLoading,

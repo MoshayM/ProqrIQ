@@ -209,6 +209,11 @@ export const api = {
     razorpayCreateOrder: (body: unknown) => client.post('/subscription/razorpay/create-order', body).then(d) as
       Promise<{ order_id: string; amount: number; currency: string; key_id: string }>,
     razorpayVerifyOrder: (body: unknown) => client.post('/subscription/razorpay/verify-order', body).then(d),
+    // PAYG (pay-as-you-go) credit packs
+    paygStripeCheckout: (qty: number)   => client.post('/subscription/payg/checkout', { qty }).then(d) as Promise<{ url: string }>,
+    paygRazorpay:       (qty: number)   => client.post('/subscription/payg/razorpay', { qty }).then(d) as
+      Promise<{ order_id: string; amount: number; currency: string; key_id: string }>,
+    paygRazorpayVerify: (body: unknown) => client.post('/subscription/payg/razorpay/verify', body).then(d),
   },
   organization: {
     get:          ()                => client.get('/organization').then(d),

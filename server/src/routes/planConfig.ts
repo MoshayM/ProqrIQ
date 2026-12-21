@@ -25,7 +25,7 @@ const DEFAULT_SEEDS = [
     monthly_price_usd: 0, annual_price_usd: 0,
     trial_days: 0,
     features: JSON.stringify({
-      quotes_per_month: 10, bulk_batch_items: 10, assembly_depth: 2,
+      quotes_per_month: 5, bulk_batch_items: 10, assembly_depth: 2,
       kb_documents: 5, ai_model: 'haiku',
       supplier_discovery: false, negotiation_reports: false,
       excel_pdf_export: false, passkey_auth: false,
@@ -36,11 +36,11 @@ const DEFAULT_SEEDS = [
   },
   {
     plan: 'pro' as const, display_name: 'Pro',
-    monthly_price_inr: 399900, annual_price_inr: 3999000,
-    monthly_price_usd: 4900, annual_price_usd: 49000,
+    monthly_price_inr: 249000, annual_price_inr: 2490000,
+    monthly_price_usd: 2900, annual_price_usd: 29000,
     trial_days: 14,
     features: JSON.stringify({
-      quotes_per_month: 200, bulk_batch_items: 50, assembly_depth: 3,
+      quotes_per_month: 50, bulk_batch_items: 50, assembly_depth: 3,
       kb_documents: 50, ai_model: 'sonnet',
       supplier_discovery: true, negotiation_reports: true,
       excel_pdf_export: true, passkey_auth: true,
@@ -50,9 +50,9 @@ const DEFAULT_SEEDS = [
     effective_from: '2024-01-01T00:00:00.000Z', created_by: 'system',
   },
   {
-    plan: 'organization' as const, display_name: 'Organization',
-    monthly_price_inr: 1499900, annual_price_inr: 14999000,
-    monthly_price_usd: 18900, annual_price_usd: 189000,
+    plan: 'organization' as const, display_name: 'Unlimited',
+    monthly_price_inr: 829000, annual_price_inr: 8290000,
+    monthly_price_usd: 9900, annual_price_usd: 99000,
     trial_days: 14,
     features: JSON.stringify({
       quotes_per_month: null, bulk_batch_items: 50, assembly_depth: 3,

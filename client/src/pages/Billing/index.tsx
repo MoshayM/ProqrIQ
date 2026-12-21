@@ -65,7 +65,7 @@ interface PlanFeatureRow {
 }
 
 const PLAN_FEATURES: PlanFeatureRow[] = [
-  { label: 'Quotes per month',         free: '10',       pro: 'Unlimited',   org: 'Unlimited' },
+  { label: 'Quote tokens/month',        free: '5',        pro: '50',          org: 'Unlimited' },
   { label: 'AI cost estimation',        free: true,       pro: true,          org: true },
   { label: 'PDF export',               free: true,       pro: true,          org: true },
   { label: 'Dashboard & analytics',    free: true,       pro: true,          org: true },
@@ -86,24 +86,24 @@ const PLAN_FEATURES: PlanFeatureRow[] = [
 
 const PLAN_CONFIGS: Record<PlanTier, {
   label: string; icon: React.ReactNode; price: string; priceAnnual: string
-  color: string; glow: string; badge?: string; highlight?: boolean
+  color: string; glow: string; badge?: string; highlight?: boolean; gstNote?: string
 }> = {
   free: {
     label: 'Free', icon: <Star className="w-4 h-4" />,
-    price: '₹0/mo', priceAnnual: '₹0/yr',
+    price: '$0/mo', priceAnnual: '$0/yr',
     color: '#4a5568', glow: 'rgba(74,85,104,0.12)',
   },
   pro: {
     label: 'Pro', icon: <Zap className="w-4 h-4" />,
-    price: '₹3,999/mo', priceAnnual: '₹39,990/yr',
+    price: '$29/mo', priceAnnual: '$290/yr',
     color: '#e85c1a', glow: 'rgba(232,92,26,0.15)',
-    badge: 'Most popular', highlight: true,
+    badge: 'Most popular', highlight: true, gstNote: 'inc. GST',
   },
   organization: {
-    label: 'Organization', icon: <Building2 className="w-4 h-4" />,
-    price: '₹14,999/mo', priceAnnual: '₹1,49,990/yr',
+    label: 'Unlimited', icon: <Building2 className="w-4 h-4" />,
+    price: '$99/mo', priceAnnual: '$990/yr',
     color: '#1e2d4e', glow: 'rgba(30,45,78,0.12)',
-    badge: 'Best value',
+    badge: 'Best value', gstNote: 'inc. GST',
   },
 }
 
@@ -303,7 +303,7 @@ function PlanComparisonSection({
 
 export default function Billing() {
   usePageTitle('Billing')
-  const { plan, status, daysUntilRenewal, usage, limits, isLoading, refetch } = useSubscription()
+  const { plan, status, daysUntilRenewal, usage, limits, payg_credits, isLoading, refetch } = useSubscription()
   const { user } = useAuth()
 
   const [cancelModalOpen, setCancelModalOpen] = useState(false)
@@ -458,7 +458,7 @@ export default function Billing() {
     )
   }
 
-  const planLabel = plan === 'organization' ? 'Organization' : plan === 'pro' ? 'Pro' : 'Free'
+  const planLabel = plan === 'organization' ? 'Unlimited' : plan === 'pro' ? 'Pro' : 'Free'
   const planColor = plan === 'pro' ? '#e85c1a' : plan === 'organization' ? '#1e2d4e' : '#4a5568'
 
   const statusColor = {
@@ -590,14 +590,54 @@ export default function Billing() {
       <Card>
         <CardHeader>
           <CardTitle>Usage This Month</CardTitle>
-          <p className="text-xs text-[#9aa3b2] mt-0.5">Resets at the start of each billing cycle</p>
+          <p className="text-xs text-[#9aa3b2] mt-0.5">Monthly tokens reset each billing cycle · PAYG credits never expire</p>
         </CardHeader>
         <CardContent>
           <div className="flex justify-around flex-wrap gap-6 py-2">
-            <ArcGauge label="Quotes"            used={usage.quotes_used}            limit={limits.quotes_per_month} />
+            <ArcGauge label="Quote Tokens"      used={usage.quotes_used}            limit={limits.quotes_per_month} />
             <ArcGauge label="Bulk Batches"      used={usage.bulk_used}              limit={limits.bulk_batch_items} />
             <ArcGauge label="Supplier Searches" used={usage.supplier_searches_used} limit={limits.supplier_searches_per_month} />
           </div>
+          {payg_credits > 0 && (
+            <div className="mt-4 flex items-center gap-2 justify-center px-4 py-3 rounded-xl bg-[#e85c1a]/5 border border-[#e85c1a]/20">
+              <span className="text-xs font-semibold text-[#e85c1a]">{payg_credits} PAYG credit{payg_credits !== 1 ? 's' : ''} available</span>
+              <span className="text-xs text-[#9aa3b2]">— deducted before monthly tokens</span>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ── PAYG top-up card ── */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Buy Quote Credits (PAYG)</CardTitle>
+          <p className="text-xs text-[#9aa3b2] mt-0.5">Credits never expire and work on any plan. Each credit = 1 AI cost estimation.</p>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+            {([
+              { qty: 1, price: 2, perUnit: 2.00 },
+              { qty: 5, price: 9, perUnit: 1.80 },
+              { qty: 10, price: 17, perUnit: 1.70 },
+              { qty: 25, price: 40, perUnit: 1.60, badge: 'Best value' },
+            ] as const).map((pack) => (
+              <div key={pack.qty} className="relative border-2 rounded-xl p-4 text-center border-[#e5e8ef] hover:border-[#e85c1a] transition-all cursor-pointer"
+                onClick={() => setRzpModalOpen(true)}>
+                {(pack as { badge?: string }).badge && (
+                  <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#e85c1a] text-white text-[9px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                    {(pack as { badge?: string }).badge}
+                  </div>
+                )}
+                <p className="text-2xl font-bold text-[#1e2d4e]">{pack.qty}</p>
+                <p className="text-[10px] text-[#9aa3b2] mb-2">quote{pack.qty > 1 ? 's' : ''}</p>
+                <p className="text-lg font-bold text-[#e85c1a]">${pack.price}</p>
+                <p className="text-[9px] text-[#9aa3b2]">${pack.perUnit.toFixed(2)}/quote</p>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-[#9aa3b2] text-center">
+            Available via Razorpay (UPI, cards, netbanking) · Stripe coming soon
+          </p>
         </CardContent>
       </Card>
 

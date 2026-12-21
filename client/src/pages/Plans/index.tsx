@@ -18,7 +18,7 @@ interface PlanFeature {
 }
 
 const FEATURES: PlanFeature[] = [
-  { label: 'Quotes per month',        free: '10',        pro: '200',       org: 'Unlimited' },
+  { label: 'Quote tokens/month',       free: '5',         pro: '50',        org: 'Unlimited' },
   { label: 'Bulk batch items',        free: '10',        pro: '50',        org: '50 ×N users' },
   { label: 'Assembly depth',          free: '2 levels',  pro: '3 levels',  org: '3 levels' },
   { label: 'KB documents',            free: '5',         pro: '50',        org: 'Unlimited' },
@@ -47,13 +47,13 @@ const PLANS = [
     border: 'border-[#e5e8ef]',
     cta: 'Current Plan',
     ctaVariant: 'outline' as const,
-    highlights: ['10 quotes/month', 'Haiku model', 'Basic exports'],
+    highlights: ['5 tokens/month', 'Haiku model', 'Basic exports'],
   },
   {
     id: 'pro',
     name: 'Pro',
-    price: 49,
-    period: 'per user / month',
+    price: 29,
+    period: 'per user / mo · inc. GST',
     description: 'For serious engineers and cost analysts who need the full toolset.',
     icon: Zap,
     color: 'text-brand',
@@ -62,31 +62,31 @@ const PLANS = [
     cta: 'Upgrade to Pro',
     ctaVariant: 'primary' as const,
     badge: 'Most Popular',
-    highlights: ['200 quotes/month', 'Sonnet model', 'Supplier discovery', 'Bulk ≤50 items'],
+    highlights: ['50 tokens/month', 'Sonnet model', 'Supplier discovery', 'Bulk ≤50 items'],
   },
   {
     id: 'org',
-    name: 'Organization',
-    price: 199,
-    period: 'per org / month',
-    description: 'For teams and enterprises that need governance, SSO, and full model access.',
+    name: 'Unlimited',
+    price: 99,
+    period: 'per org / mo · inc. GST',
+    description: 'For teams and enterprises that need governance, SSO, and unlimited scale.',
     icon: Building2,
     color: 'text-navy',
     bg: 'bg-navy/5',
     border: 'border-navy/20',
-    cta: 'Contact Sales',
+    cta: 'Get Unlimited',
     ctaVariant: 'navy' as const,
-    highlights: ['Unlimited quotes', 'Sonnet + Opus', 'AI Cost Control', 'SSO + audit'],
+    highlights: ['Unlimited tokens', 'Sonnet + Opus', 'AI Cost Control', 'SSO + audit'],
   },
 ]
 
 const USAGE_MOCK = {
-  quotes_used:  7,
-  quotes_limit: 10,
+  quotes_used:  3,
+  quotes_limit: 5,
   kb_docs_used:  3,
   kb_docs_limit: 5,
-  ai_calls_used:  4,
-  ai_calls_limit: 10,
+  ai_calls_used:  3,
+  ai_calls_limit: 5,
 }
 
 function FeatureCell({ value }: { value: boolean | string }) {

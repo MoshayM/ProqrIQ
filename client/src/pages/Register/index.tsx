@@ -47,36 +47,36 @@ const registerSchema = z.object({
 type RegisterFormData = z.infer<typeof registerSchema>
 
 const PLAN_CHIPS = [
-  { id: 'free',         label: 'Free',         sub: '10 quotes/mo',   color: 'bg-[#f1f3f7] text-[#4a5568] border-[#e5e8ef]' },
-  { id: 'pro',          label: 'Pro',           sub: '€79/mo',         color: 'bg-brand/5 text-brand border-brand/30' },
-  { id: 'organization', label: 'Organization',  sub: '€249/mo',        color: 'bg-navy/5 text-navy border-navy/20' },
+  { id: 'free',         label: 'Free',         sub: '5 tokens/mo',    color: 'bg-[#f1f3f7] text-[#4a5568] border-[#e5e8ef]' },
+  { id: 'pro',          label: 'Pro',           sub: '$29/mo',          color: 'bg-brand/5 text-brand border-brand/30' },
+  { id: 'organization', label: 'Unlimited',     sub: '$99/mo',          color: 'bg-navy/5 text-navy border-navy/20' },
 ]
 
 const PAID_PLAN_DETAILS: Record<string, { features: string[]; price: string; color: string; bg: string }> = {
   pro: {
-    price: '€79/mo',
+    price: '$29/mo inc. GST',
     color: '#e85c1a',
     bg: 'rgba(232,92,26,0.06)',
     features: [
-      'Unlimited cost quotes per month',
+      '50 quote tokens per month',
       'Bulk costing — up to 50 parts/batch',
       'Assembly BOM roll-up with margin',
       'Excel & PDF export',
       'Supplier sourcing & negotiation',
-      'Priority AI processing (Sonnet)',
+      'PAYG top-up available ($2/token)',
     ],
   },
   organization: {
-    price: '€249/mo',
+    price: '$99/mo inc. GST',
     color: '#1e2d4e',
     bg: 'rgba(30,45,78,0.06)',
     features: [
-      'Everything in Pro',
+      'Unlimited quote tokens',
       'Up to 25 team seats',
       'Knowledge base management',
-      'Regional rates configuration',
-      'Multi-provider AI routing control',
-      'Admin dashboard & full audit log',
+      'AI Cost Control panel',
+      'SSO / SAML + audit log',
+      'Admin dashboard',
     ],
   },
 }

@@ -255,6 +255,9 @@ export async function runMigrations(client: Client): Promise<void> {
   // users — account self-deletion scheduling
   await exec(client, `ALTER TABLE users ADD COLUMN deletion_scheduled_at TEXT`)
 
+  // users — PAYG (pay-as-you-go) credit balance
+  await exec(client, `ALTER TABLE users ADD COLUMN payg_credits INTEGER NOT NULL DEFAULT 0`)
+
   // supplier conversations
   await exec(client, `
     CREATE TABLE IF NOT EXISTS supplier_conversations (

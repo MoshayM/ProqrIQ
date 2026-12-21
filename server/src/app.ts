@@ -81,25 +81,37 @@ app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), asyn
       const meta   = (data.metadata ?? {}) as Record<string, string>
       const userId = meta.user_id
       if (userId) {
-        const existing = await db.select().from(subscriptions).where(eq(subscriptions.user_id, userId)).limit(1)
-        const now       = new Date().toISOString()
-        const billing   = meta.billing ?? 'monthly'
-        const periodEnd = new Date(Date.now() + (billing === 'annual' ? 365 : 30) * 86_400_000).toISOString()
-        const patch = {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          plan: (meta.plan ?? 'pro') as any,
-          status: 'active' as const,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          billing_cycle: billing as any,
-          stripe_customer_id:     data.customer as string,
-          stripe_subscription_id: data.subscription as string,
-          current_period_start:   now,
-          current_period_end:     periodEnd,
-        }
-        if (existing.length > 0) {
-          await db.update(subscriptions).set(patch).where(eq(subscriptions.user_id, userId))
+        // PAYG credit purchase (mode=payment with payg_qty metadata)
+        if (meta.payg_qty) {
+          const qty = parseInt(meta.payg_qty, 10)
+          if (qty > 0) {
+            const { users } = await import('./db/schema')
+            const userRow = await db.select({ payg_credits: users.payg_credits }).from(users).where(eq(users.id, userId)).limit(1)
+            const current = userRow[0]?.payg_credits ?? 0
+            await db.update(users).set({ payg_credits: current + qty }).where(eq(users.id, userId))
+          }
         } else {
-          await db.insert(subscriptions).values({ user_id: userId, ...patch })
+          // Subscription purchase
+          const existing = await db.select().from(subscriptions).where(eq(subscriptions.user_id, userId)).limit(1)
+          const now       = new Date().toISOString()
+          const billing   = meta.billing ?? 'monthly'
+          const periodEnd = new Date(Date.now() + (billing === 'annual' ? 365 : 30) * 86_400_000).toISOString()
+          const patch = {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            plan: (meta.plan ?? 'pro') as any,
+            status: 'active' as const,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            billing_cycle: billing as any,
+            stripe_customer_id:     data.customer as string,
+            stripe_subscription_id: data.subscription as string,
+            current_period_start:   now,
+            current_period_end:     periodEnd,
+          }
+          if (existing.length > 0) {
+            await db.update(subscriptions).set(patch).where(eq(subscriptions.user_id, userId))
+          } else {
+            await db.insert(subscriptions).values({ user_id: userId, ...patch })
+          }
         }
       }
     } else if (event.type === 'customer.subscription.updated') {

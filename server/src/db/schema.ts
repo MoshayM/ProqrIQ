@@ -26,6 +26,7 @@ export const users = sqliteTable('users', {
   updated_at:             text('updated_at').$defaultFn(() => new Date().toISOString()),
   last_login:             text('last_login'),
   deletion_scheduled_at:  text('deletion_scheduled_at'),
+  payg_credits:           integer('payg_credits').default(0),
 })
 
 // ─── parts ────────────────────────────────────────────────────────────────────

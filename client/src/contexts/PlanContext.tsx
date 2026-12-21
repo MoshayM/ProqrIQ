@@ -26,7 +26,7 @@ export interface PlanLimits {
 
 const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
   free: {
-    quotes_per_month:    10,
+    quotes_per_month:    5,
     bulk_batch_items:    10,
     assembly_depth:      2,
     kb_documents:        5,
@@ -42,7 +42,7 @@ const PLAN_LIMITS: Record<PlanId, PlanLimits> = {
     audit_log_export:    false,
   },
   pro: {
-    quotes_per_month:    200,
+    quotes_per_month:    50,
     bulk_batch_items:    50,
     assembly_depth:      3,
     kb_documents:        50,
