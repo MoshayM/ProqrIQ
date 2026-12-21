@@ -227,4 +227,13 @@ export const api = {
     chat: (body: { message: string; history: Array<{ role: 'user' | 'assistant'; content: string }> }) =>
       client.post('/help/chat', body).then(d) as Promise<{ reply: string }>,
   },
+  shield: {
+    stats:      ()                  => client.get('/admin/shield/stats').then(d) as Promise<{
+      total_violations: number
+      by_type: Record<string, number>
+      by_severity: Record<string, number>
+      last_24h: number
+    }>,
+    violations: (limit = 50)        => client.get(`/admin/shield/violations?limit=${limit}`).then(d),
+  },
 }

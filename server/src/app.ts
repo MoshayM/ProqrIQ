@@ -27,6 +27,8 @@ import { router as searchRouter }        from './routes/search'
 import { router as suppliersRouter }    from './routes/suppliers'
 import { router as subscriptionRouter } from './routes/subscription'
 import { router as helpRouter }         from './routes/help'
+import { router as shieldRouter }       from './routes/shield'
+import { shieldMiddleware }             from './middleware/shield'
 
 // ─── App ──────────────────────────────────────────────────────────────────────
 const app = express()
@@ -218,20 +220,49 @@ if (!process.env.TURSO_DATABASE_URL) {
   }))
 }
 
-// ─── Rate limiter: only active in production ─────────────────────────────────
+// ─── Rate limiters: only active in production ────────────────────────────────
 if (NODE_ENV === 'production') {
   const apiLimiter = rateLimit({
     windowMs:        15 * 60 * 1000,
     max:             200,
     standardHeaders: true,
     legacyHeaders:   false,
-    message: {
-      success:    false,
-      error:      'Too many requests. Please try again later.',
-      error_code: 'RATE_LIMITED',
-    },
+    message: { success: false, error: 'Too many requests. Please try again later.', error_code: 'RATE_LIMITED' },
   })
   app.use('/api', apiLimiter)
+
+  // Tiered: AI endpoints — 20 calls per 15 min per IP
+  const aiLimiter = rateLimit({
+    windowMs:        15 * 60 * 1000,
+    max:             20,
+    standardHeaders: true,
+    legacyHeaders:   false,
+    message: { success: false, error: 'AI rate limit exceeded. Please wait before retrying.', error_code: 'AI_RATE_LIMITED' },
+  })
+  app.use('/api/ai', aiLimiter)
+
+  // Tiered: exports — 15 exports per 15 min per IP
+  const exportLimiter = rateLimit({
+    windowMs:        15 * 60 * 1000,
+    max:             15,
+    standardHeaders: true,
+    legacyHeaders:   false,
+    message: { success: false, error: 'Export rate limit exceeded. Please wait before exporting again.', error_code: 'EXPORT_RATE_LIMITED' },
+    keyGenerator: (req) => `${req.ip}:export`,
+  })
+  app.use('/api/quotations/:id/export-excel',    exportLimiter)
+  app.use('/api/bulk-batches/:id/export-excel',   exportLimiter)
+  app.use('/api/assemblies/:id/export-excel',     exportLimiter)
+
+  // Tiered: bulk batches — 10 new batches per 15 min per IP
+  const bulkLimiter = rateLimit({
+    windowMs:        15 * 60 * 1000,
+    max:             10,
+    standardHeaders: true,
+    legacyHeaders:   false,
+    message: { success: false, error: 'Bulk batch rate limit exceeded. Please wait before submitting more batches.', error_code: 'BULK_RATE_LIMITED' },
+  })
+  app.use('/api/bulk-batches', bulkLimiter)
 }
 
 // ─── Tight auth rate limiter: active in all environments ──────────────────────
@@ -260,7 +291,7 @@ app.use('/api/auth',          authRouter)
 app.use('/api/users',         usersRouter)
 app.use('/api/parts',         partsRouter)
 app.use('/api/quotations',    quotationsRouter)
-app.use('/api/ai',            aiRouter)
+app.use('/api/ai',            shieldMiddleware, aiRouter)
 app.use('/api/kb',            kbRouter)
 app.use('/api/bulk-batches',  bulkBatchesRouter)
 app.use('/api/assemblies',    assembliesRouter)
@@ -268,6 +299,7 @@ app.use('/api/notifications', notificationsRouter)
 app.use('/api/admin',        adminConfigRouter)
 app.use('/api/admin',        adminAnalyticsRouter)
 app.use('/api/admin',        planConfigRouter)
+app.use('/api/admin',        shieldRouter)
 app.use('/api/search',       searchRouter)
 app.use('/api/suppliers',    suppliersRouter)
 app.use('/api/help',         helpRouter)

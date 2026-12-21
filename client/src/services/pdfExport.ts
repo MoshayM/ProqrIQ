@@ -2,14 +2,69 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { formatCost, formatDate } from '../lib/utils'
 
+// ─── PDF fingerprinting helpers ───────────────────────────────────────────────
+
+function buildReportId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+}
+
+interface UserInfo { email?: string; id?: string; plan?: string }
+
+function applyFingerprint(doc: jsPDF, reportId: string, userInfo?: UserInfo): void {
+  doc.setProperties({
+    title:    `ProqrIQ Cost Engineering Report — ${reportId}`,
+    subject:  'AI-Assisted Cost Estimate',
+    author:   userInfo?.email ? `ProqrIQ / ${userInfo.email}` : 'ProqrIQ',
+    keywords: `proqriq,cost-engineering,${reportId}`,
+    creator:  'ProqrIQ Platform — proqriq.vercel.app',
+  })
+}
+
+function addPageFooters(doc: jsPDF, reportId: string, userInfo?: UserInfo): void {
+  const totalPages = (doc as any).internal.getNumberOfPages()
+  const pageHeight = doc.internal.pageSize.getHeight()
+  const pageWidth  = doc.internal.pageSize.getWidth()
+  const stamp      = `Report: ${reportId}${userInfo?.email ? ` | ${userInfo.email}` : ''} | ${new Date().toISOString().slice(0, 10)}`
+
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p)
+    doc.setFontSize(7)
+    doc.setTextColor(180, 180, 180)
+    doc.text(stamp, pageWidth / 2, pageHeight - 4, { align: 'center' })
+  }
+}
+
+function addWatermark(doc: jsPDF, text: string): void {
+  const totalPages = (doc as any).internal.getNumberOfPages()
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p)
+    // Save graphics state, rotate, draw faint diagonal text, restore
+    const w = doc.internal.pageSize.getWidth()
+    const h = doc.internal.pageSize.getHeight()
+    doc.saveGraphicsState()
+    doc.setTextColor(220, 220, 220)
+    doc.setFontSize(28)
+    doc.setFont('helvetica', 'bold')
+    // jsPDF text rotation via options
+    const cx = w / 2
+    const cy = h / 2
+    doc.text(text, cx, cy, { align: 'center', angle: 45 })
+    doc.restoreGraphicsState()
+    doc.setTextColor(0, 0, 0) // reset
+  }
+}
+
 export function exportQuoteToPDF(
   quote: any,
   part: any,
   costLines: any[],
   cycleTimeSteps: any[],
   materialBreakdowns: any[],
+  userInfo?: UserInfo,
 ) {
+  const reportId = buildReportId('QT')
   const doc = new jsPDF()
+  applyFingerprint(doc, reportId, userInfo)
 
   // ─── Page 1: Header (navy banner) ────────────────────────────────────────
   doc.setFillColor(30, 45, 78) // navy #1e2d4e
@@ -190,7 +245,7 @@ export function exportQuoteToPDF(
     })
   }
 
-  // ─── Footer on all pages ──────────────────────────────────────────────────
+  // ─── Footer on all pages (page numbers + fingerprint) ────────────────────
   const totalPages = (doc as any).internal.getNumberOfPages()
   for (let i = 1; i <= totalPages; i++) {
     doc.setPage(i)
@@ -207,6 +262,12 @@ export function exportQuoteToPDF(
       14,
       doc.internal.pageSize.getHeight() - 8,
     )
+  }
+
+  addPageFooters(doc, reportId, userInfo)
+
+  if (userInfo?.plan === 'free' || !userInfo?.plan) {
+    addWatermark(doc, 'AI ESTIMATE — VERIFY BEFORE USE')
   }
 
   // ─── Save ─────────────────────────────────────────────────────────────────
@@ -345,6 +406,7 @@ function renderPartPages(
       margin: { left: 14, right: 14 },
     })
   }
+
 }
 
 // ─── Batch PDF export ─────────────────────────────────────────────────────────
