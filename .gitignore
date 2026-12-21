@@ -12,6 +12,9 @@ data/uploads/kb/*
 !data/uploads/drawings/.gitkeep
 !data/uploads/kb/.gitkeep
 
+# Reference images
+machining/
+
 # Local reference documents and branding assets
 ProqrIQ_Development_History.html
 branding/*.png
