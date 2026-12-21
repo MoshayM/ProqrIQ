@@ -10,8 +10,8 @@ async function shot(page, name) {
 }
 
 async function nav(page, path, label) {
-  await page.goto(`${BASE}${path}`, { waitUntil: 'networkidle', timeout: 15000 });
-  await page.waitForTimeout(1500);
+  await page.goto(`${BASE}${path}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+  await page.waitForTimeout(2500);
   await shot(page, label);
   console.log(`✅ ${label} — ${page.url()}`);
 }
@@ -30,6 +30,16 @@ async function nav(page, path, label) {
 
   // ── 2. Register ───────────────────────────────────────────────────────────────
   console.log('\n── REGISTRATION ─────────────────────────────────────────────');
+
+  // Log API responses so we can diagnose failures
+  page.on('response', async res => {
+    if (res.url().includes('/api/auth')) {
+      try {
+        const body = await res.text();
+        console.log(`  [API ${res.status()}] ${res.url().replace(BASE, '')} → ${body.slice(0, 200)}`);
+      } catch {}
+    }
+  });
 
   await page.goto(`${BASE}/register`, { waitUntil: 'networkidle' });
   await page.fill('input[name="full_name"]', 'Full Tester');
