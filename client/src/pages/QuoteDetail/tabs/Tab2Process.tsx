@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle } from 'lucide-react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Settings2, CheckCircle2 } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { Card, CardContent, CardHeader } from '../../../components/ui/card';
 import { Badge } from '../../../components/ui/badge';
+import { MachiningParamsEditor } from '../../../components/quote/MachiningParamsEditor';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -49,10 +50,15 @@ interface CycleTimeStep {
   id: string;
   step_number: number;
   process_name: string;
+  machine_model: string | null;
+  machine_cycle_time_min: number | null;
   machine_time_min: number | null;
   labour_time_min: number | null;
   setup_time_min: number | null;
   notes: string | null;
+  source_tier: number;
+  operation_type: string | null;
+  machining_params_json: string | null;
 }
 
 interface RegionalRate {
@@ -345,9 +351,25 @@ function MaterialTab({ quotationId }: { quotationId: string }) {
 
 
 
+// ─── Machining params indicator chip ─────────────────────────────────────────
+
+function MachinedChip({ opType }: { opType: string | null }) {
+  if (!opType) return null
+  const label = opType.replace(/_/g, ' ')
+  return (
+    <span className="inline-flex items-center gap-1 text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200 rounded px-1.5 py-0.5">
+      <Settings2 className="w-3 h-3" />
+      {label}
+    </span>
+  )
+}
+
 // ─── Cycle Time Sub-Tab ───────────────────────────────────────────────────────
 
 function CycleTimeTab({ quotationId }: { quotationId: string }) {
+  const queryClient = useQueryClient();
+  const [editingStep, setEditingStep] = useState<CycleTimeStep | null>(null);
+
   const { data: steps, isLoading, isError } = useQuery<CycleTimeStep[]>({
     queryKey: ['cycle-times', quotationId],
     queryFn: () => api.cycleTime(quotationId).list(),
@@ -362,7 +384,7 @@ function CycleTimeTab({ quotationId }: { quotationId: string }) {
   const totals = React.useMemo(() => {
     return sortedSteps.reduce(
       (acc, s) => ({
-        machine: acc.machine + (s.machine_time_min ?? 0),
+        machine: acc.machine + (s.machine_cycle_time_min ?? s.machine_time_min ?? 0),
         labour: acc.labour + (s.labour_time_min ?? 0),
         setup: acc.setup + (s.setup_time_min ?? 0),
       }),
@@ -375,7 +397,7 @@ function CycleTimeTab({ quotationId }: { quotationId: string }) {
     return Math.max(
       ...sortedSteps.map(
         (s) =>
-          (s.machine_time_min ?? 0) +
+          (s.machine_cycle_time_min ?? s.machine_time_min ?? 0) +
           (s.labour_time_min ?? 0) +
           (s.setup_time_min ?? 0),
       ),
@@ -385,6 +407,25 @@ function CycleTimeTab({ quotationId }: { quotationId: string }) {
 
   return (
     <div className="space-y-6">
+      {/* Machining params editor modal */}
+      {editingStep && (
+        <MachiningParamsEditor
+          step={editingStep}
+          quotationId={quotationId}
+          onClose={() => setEditingStep(null)}
+          onSaved={() => setEditingStep(null)}
+        />
+      )}
+
+      {/* Info banner */}
+      <div className="flex items-start gap-2 rounded-lg border border-blue-100 bg-blue-50 px-3 py-2.5 text-sm text-blue-800">
+        <Settings2 className="w-4 h-4 mt-0.5 flex-shrink-0 text-blue-500" />
+        <span>
+          Click <strong>Edit Machining Params</strong> on any step to configure physics-based inputs
+          (RPM, feed, cutting speed) and compute cycle time from first principles.
+        </span>
+      </div>
+
       {/* Mobile card list */}
       <div className="md:hidden divide-y divide-gray-100 border border-gray-200 rounded-lg">
         {isLoading ? (
@@ -401,57 +442,54 @@ function CycleTimeTab({ quotationId }: { quotationId: string }) {
         ) : sortedSteps.length > 0 ? (
           <>
             {sortedSteps.map((s) => {
-              const rowTotal = (s.machine_time_min ?? 0) + (s.labour_time_min ?? 0) + (s.setup_time_min ?? 0);
+              const machineCT = s.machine_cycle_time_min ?? s.machine_time_min ?? 0
+              const rowTotal = machineCT + (s.labour_time_min ?? 0) + (s.setup_time_min ?? 0);
               return (
                 <div key={s.id} className="px-4 py-3">
                   <div className="flex items-center justify-between gap-2 mb-1">
                     <p className="text-sm font-medium text-gray-800">{s.step_number}. {s.process_name}</p>
-                    <span className="text-sm font-mono font-semibold text-gray-900">{rowTotal.toFixed(1)} min</span>
+                    <span className="text-sm font-mono font-semibold text-gray-900">{rowTotal.toFixed(2)} min</span>
                   </div>
                   <div className="flex gap-3 text-xs text-gray-500">
-                    {s.machine_time_min != null && <span>M: {s.machine_time_min.toFixed(1)}</span>}
-                    {s.labour_time_min != null && <span>L: {s.labour_time_min.toFixed(1)}</span>}
+                    {machineCT > 0 && <span>M: {machineCT.toFixed(2)}</span>}
+                    {s.labour_time_min != null && <span>L: {s.labour_time_min.toFixed(2)}</span>}
                     {s.setup_time_min != null && <span>S: {s.setup_time_min.toFixed(1)}</span>}
                   </div>
-                  {s.notes && <p className="text-xs text-gray-400 mt-0.5">{s.notes}</p>}
+                  <div className="flex items-center gap-2 mt-1.5">
+                    {s.operation_type && <MachinedChip opType={s.operation_type} />}
+                    <button
+                      onClick={() => setEditingStep(s)}
+                      className="text-xs text-[#e85c1a] font-medium hover:underline flex items-center gap-1"
+                    >
+                      <Settings2 className="w-3 h-3" />
+                      Edit Machining Params
+                    </button>
+                  </div>
                 </div>
               );
             })}
             <div className="px-4 py-2.5 bg-gray-100 flex justify-between border-t-2 border-gray-300">
               <span className="text-sm font-bold text-gray-900">Total</span>
-              <span className="text-sm font-bold font-mono text-gray-900">{(totals.machine + totals.labour + totals.setup).toFixed(1)} min</span>
+              <span className="text-sm font-bold font-mono text-gray-900">{(totals.machine + totals.labour + totals.setup).toFixed(2)} min</span>
             </div>
           </>
         ) : (
           <p className="px-4 py-8 text-center text-sm text-gray-500">No cycle time steps recorded.</p>
         )}
       </div>
+
       {/* Desktop table */}
       <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-gray-200 bg-gray-50">
-              <th className="text-left px-4 py-2 font-medium text-gray-600">
-                #
-              </th>
-              <th className="text-left px-4 py-2 font-medium text-gray-600">
-                Process
-              </th>
-              <th className="text-right px-4 py-2 font-medium text-gray-600">
-                Machine (min)
-              </th>
-              <th className="text-right px-4 py-2 font-medium text-gray-600">
-                Labour (min)
-              </th>
-              <th className="text-right px-4 py-2 font-medium text-gray-600">
-                Setup (min)
-              </th>
-              <th className="text-right px-4 py-2 font-medium text-gray-600">
-                Total (min)
-              </th>
-              <th className="text-left px-4 py-2 font-medium text-gray-600">
-                Notes
-              </th>
+              <th className="text-left px-3 py-2 font-medium text-gray-600 w-8">#</th>
+              <th className="text-left px-3 py-2 font-medium text-gray-600">Process / Operation</th>
+              <th className="text-right px-3 py-2 font-medium text-gray-600">Machine CT (min)</th>
+              <th className="text-right px-3 py-2 font-medium text-gray-600">Labour (min)</th>
+              <th className="text-right px-3 py-2 font-medium text-gray-600">Setup (min)</th>
+              <th className="text-right px-3 py-2 font-medium text-gray-600">Total (min)</th>
+              <th className="text-center px-3 py-2 font-medium text-gray-600">Params</th>
             </tr>
           </thead>
           <tbody>
@@ -459,7 +497,7 @@ function CycleTimeTab({ quotationId }: { quotationId: string }) {
               Array.from({ length: 4 }).map((_, i) => (
                 <tr key={i} className="animate-pulse border-t border-gray-100">
                   {Array.from({ length: 7 }).map((_, j) => (
-                    <td key={j} className="px-4 py-2">
+                    <td key={j} className="px-3 py-2">
                       <div className="h-4 bg-gray-200 rounded" />
                     </td>
                   ))}
@@ -467,74 +505,75 @@ function CycleTimeTab({ quotationId }: { quotationId: string }) {
               ))
             ) : isError ? (
               <tr>
-                <td
-                  colSpan={7}
-                  className="px-4 py-8 text-center text-sm text-red-600"
-                >
+                <td colSpan={7} className="px-4 py-8 text-center text-sm text-red-600">
                   Failed to load cycle time data.
                 </td>
               </tr>
             ) : sortedSteps.length === 0 ? (
               <tr>
-                <td
-                  colSpan={7}
-                  className="px-4 py-8 text-center text-sm text-gray-500"
-                >
+                <td colSpan={7} className="px-4 py-8 text-center text-sm text-gray-500">
                   No cycle time steps recorded.
                 </td>
               </tr>
             ) : (
               <>
                 {sortedSteps.map((s) => {
-                  const rowTotal =
-                    (s.machine_time_min ?? 0) +
-                    (s.labour_time_min ?? 0) +
-                    (s.setup_time_min ?? 0);
+                  const machineCT = s.machine_cycle_time_min ?? s.machine_time_min ?? 0
+                  const labourCT  = s.labour_time_min ?? 0
+                  const setupCT   = s.setup_time_min ?? 0
+                  const rowTotal  = machineCT + labourCT + setupCT
+                  const hasParams = !!s.operation_type
                   return (
-                    <tr
-                      key={s.id}
-                      className="border-t border-gray-100 hover:bg-gray-50/50"
-                    >
-                      <td className="px-4 py-2 text-gray-500 font-mono">
-                        {s.step_number}
+                    <tr key={s.id} className={`border-t border-gray-100 hover:bg-gray-50/50 ${hasParams ? '' : ''}`}>
+                      <td className="px-3 py-2.5 text-gray-500 font-mono text-xs">{s.step_number}</td>
+                      <td className="px-3 py-2.5">
+                        <div className="font-medium text-gray-800">{s.process_name}</div>
+                        {s.machine_model && (
+                          <div className="text-xs text-gray-500">{s.machine_model}</div>
+                        )}
+                        {hasParams && <MachinedChip opType={s.operation_type} />}
                       </td>
-                      <td className="px-4 py-2 text-gray-800 font-medium">
-                        {s.process_name}
+                      <td className="px-3 py-2.5 text-right font-mono">
+                        {machineCT > 0 ? (
+                          <span className={hasParams ? 'text-[#1e2d4e] font-semibold' : 'text-gray-700'}>
+                            {machineCT.toFixed(3)}
+                          </span>
+                        ) : '—'}
                       </td>
-                      <td className="px-4 py-2 text-right font-mono">
-                        {s.machine_time_min?.toFixed(1) ?? '—'}
+                      <td className="px-3 py-2.5 text-right font-mono text-gray-700">
+                        {labourCT > 0 ? labourCT.toFixed(2) : '—'}
                       </td>
-                      <td className="px-4 py-2 text-right font-mono">
-                        {s.labour_time_min?.toFixed(1) ?? '—'}
+                      <td className="px-3 py-2.5 text-right font-mono text-gray-700">
+                        {setupCT > 0 ? setupCT.toFixed(1) : '—'}
                       </td>
-                      <td className="px-4 py-2 text-right font-mono">
-                        {s.setup_time_min?.toFixed(1) ?? '—'}
+                      <td className="px-3 py-2.5 text-right font-mono font-semibold text-gray-800">
+                        {rowTotal.toFixed(3)}
                       </td>
-                      <td className="px-4 py-2 text-right font-mono font-medium">
-                        {rowTotal.toFixed(1)}
-                      </td>
-                      <td className="px-4 py-2 text-xs text-gray-500">
-                        {s.notes ?? '—'}
+                      <td className="px-3 py-2.5 text-center">
+                        <button
+                          onClick={() => setEditingStep(s)}
+                          title={hasParams ? 'Edit machining parameters' : 'Set machining parameters'}
+                          className={`inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-md border transition-colors ${
+                            hasParams
+                              ? 'border-[#e85c1a] text-[#e85c1a] bg-orange-50 hover:bg-orange-100'
+                              : 'border-gray-200 text-gray-500 bg-white hover:border-[#e85c1a] hover:text-[#e85c1a]'
+                          }`}
+                        >
+                          <Settings2 className="w-3.5 h-3.5" />
+                          {hasParams ? (
+                            <><CheckCircle2 className="w-3 h-3 text-green-500" /> Params</>
+                          ) : 'Set Params'}
+                        </button>
                       </td>
                     </tr>
                   );
                 })}
                 <tr className="bg-gray-100 border-t-2 border-gray-300 font-bold">
-                  <td colSpan={2} className="px-4 py-3 text-gray-900">
-                    Totals
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {totals.machine.toFixed(1)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {totals.labour.toFixed(1)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {totals.setup.toFixed(1)}
-                  </td>
-                  <td className="px-4 py-3 text-right font-mono">
-                    {(totals.machine + totals.labour + totals.setup).toFixed(1)}
-                  </td>
+                  <td colSpan={2} className="px-3 py-3 text-gray-900">Totals</td>
+                  <td className="px-3 py-3 text-right font-mono">{totals.machine.toFixed(3)}</td>
+                  <td className="px-3 py-3 text-right font-mono">{totals.labour.toFixed(2)}</td>
+                  <td className="px-3 py-3 text-right font-mono">{totals.setup.toFixed(1)}</td>
+                  <td className="px-3 py-3 text-right font-mono">{(totals.machine + totals.labour + totals.setup).toFixed(3)}</td>
                   <td />
                 </tr>
               </>
@@ -546,12 +585,10 @@ function CycleTimeTab({ quotationId }: { quotationId: string }) {
       {/* Timeline */}
       {!isLoading && sortedSteps.length > 0 && (
         <div>
-          <h4 className="text-sm font-semibold text-gray-700 mb-3">
-            Process Timeline
-          </h4>
+          <h4 className="text-sm font-semibold text-gray-700 mb-3">Process Timeline</h4>
           <div className="space-y-2">
             {sortedSteps.map((s) => {
-              const machine = s.machine_time_min ?? 0;
+              const machine = s.machine_cycle_time_min ?? s.machine_time_min ?? 0;
               const labour = s.labour_time_min ?? 0;
               const setup = s.setup_time_min ?? 0;
               const machinePct = (machine / maxStepTotal) * 100;
@@ -559,32 +596,37 @@ function CycleTimeTab({ quotationId }: { quotationId: string }) {
               const setupPct = (setup / maxStepTotal) * 100;
               return (
                 <div key={s.id} className="flex items-center gap-2">
-                  <span className="w-32 truncate text-xs text-gray-600 flex-shrink-0">
+                  <span className="w-32 truncate text-xs text-gray-600 flex-shrink-0" title={s.process_name}>
                     {s.process_name}
                   </span>
                   <div className="flex-1 flex h-5 rounded overflow-hidden bg-gray-100">
                     {machinePct > 0 && (
                       <div
-                        className="bg-[#1e2d4e]"
+                        className={s.operation_type ? 'bg-[#1e2d4e]' : 'bg-gray-400'}
                         style={{ width: `${machinePct}%` }}
-                        title={`Machine: ${machine.toFixed(1)} min`}
+                        title={`Machine CT: ${machine.toFixed(3)} min${s.operation_type ? ` (${s.operation_type.replace(/_/g, ' ')})` : ' (AI)'}`}
                       />
                     )}
                     {labourPct > 0 && (
                       <div
                         className="bg-[#e85c1a]"
                         style={{ width: `${labourPct}%` }}
-                        title={`Labour: ${labour.toFixed(1)} min`}
+                        title={`Labour: ${labour.toFixed(2)} min`}
                       />
                     )}
                     {setupPct > 0 && (
                       <div
-                        className="bg-gray-400"
+                        className="bg-amber-300"
                         style={{ width: `${setupPct}%` }}
                         title={`Setup: ${setup.toFixed(1)} min`}
                       />
                     )}
                   </div>
+                  {s.operation_type && (
+                    <span className="text-xs text-[#1e2d4e] font-medium w-14 text-right flex-shrink-0">
+                      {machine.toFixed(3)}m
+                    </span>
+                  )}
                 </div>
               );
             })}

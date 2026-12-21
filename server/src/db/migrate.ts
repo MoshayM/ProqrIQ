@@ -245,6 +245,10 @@ export async function runMigrations(client: Client): Promise<void> {
   await exec(client, `ALTER TABLE suppliers ADD COLUMN annual_revenue_usd REAL`)
   await exec(client, `ALTER TABLE suppliers ADD COLUMN licenses TEXT`)
 
+  // cycle_time_steps — machining physics parameters
+  await exec(client, `ALTER TABLE cycle_time_steps ADD COLUMN operation_type TEXT`)
+  await exec(client, `ALTER TABLE cycle_time_steps ADD COLUMN machining_params_json TEXT`)
+
   // subscriptions — Razorpay support
   await exec(client, `ALTER TABLE subscriptions ADD COLUMN razorpay_subscription_id TEXT`)
 

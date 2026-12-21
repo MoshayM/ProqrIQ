@@ -218,6 +218,10 @@ export const cycleTimeSteps = sqliteTable('cycle_time_steps', {
   source_tier:                integer('source_tier').notNull().default(5),
   source_label:               text('source_label'),
   notes:                      text('notes'),
+
+  // Machining parameters — editable physics-based inputs for CT calculation
+  operation_type:             text('operation_type'),          // e.g. 'face_milling', 'drilling', 'external_longitudinal'
+  machining_params_json:      text('machining_params_json'),   // JSON: all geometry + cutting condition inputs
 })
 
 // ─── material_breakdowns ──────────────────────────────────────────────────────

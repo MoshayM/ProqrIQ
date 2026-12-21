@@ -743,6 +743,78 @@ router.get('/:id/cycle-time-steps', requireAuth, async (req: Request, res: Respo
   }
 })
 
+// PATCH /quotations/:id/cycle-time-steps/:stepId
+router.patch('/:id/cycle-time-steps/:stepId', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user
+    const [quote] = await db.select().from(quotations).where(eq(quotations.id, req.params.id))
+    if (!quote) {
+      return res.status(404).json({ success: false, error: 'Quotation not found', error_code: 'QUOTE_NOT_FOUND' })
+    }
+    const isPrivileged = ADMIN_ROLES.includes(user.role)
+    if (!isPrivileged && quote.created_by !== user.id) {
+      return res.status(403).json({ success: false, error: 'Forbidden', error_code: 'FORBIDDEN' })
+    }
+    if (['approved', 'rejected'].includes(quote.status)) {
+      return res.status(409).json({ success: false, error: 'Cannot edit a finalised quotation', error_code: 'QUOTE_FINALISED' })
+    }
+
+    const schema = z.object({
+      operation_type:          z.string().nullable().optional(),
+      machining_params_json:   z.string().nullable().optional(),
+      machine_cycle_time_min:  z.number().nullable().optional(),
+      notes:                   z.string().nullable().optional(),
+    })
+    const body = schema.parse(req.body)
+
+    const updates: Record<string, unknown> = {}
+    if (body.operation_type        !== undefined) updates.operation_type        = body.operation_type
+    if (body.machining_params_json !== undefined) updates.machining_params_json = body.machining_params_json
+    if (body.machine_cycle_time_min !== undefined) {
+      updates.machine_cycle_time_min = body.machine_cycle_time_min
+      // recalculate per-part CT and cost if the raw CT changed
+      if (body.machine_cycle_time_min != null) {
+        updates.machine_ct_per_part_min  = body.machine_cycle_time_min
+        updates.effective_machine_ct_min = body.machine_cycle_time_min
+      }
+    }
+    if (body.notes !== undefined) updates.notes = body.notes
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({ success: false, error: 'No fields to update', error_code: 'NO_UPDATE_FIELDS' })
+    }
+
+    const [existingStep] = await db.select().from(cycleTimeSteps)
+      .where(and(eq(cycleTimeSteps.id, req.params.stepId), eq(cycleTimeSteps.quotation_id, req.params.id)))
+    if (!existingStep) {
+      return res.status(404).json({ success: false, error: 'Cycle time step not found', error_code: 'STEP_NOT_FOUND' })
+    }
+
+    await db.update(cycleTimeSteps)
+      .set(updates as any)
+      .where(and(eq(cycleTimeSteps.id, req.params.stepId), eq(cycleTimeSteps.quotation_id, req.params.id)))
+
+    await db.insert(auditLog).values({
+      id:          crypto.randomUUID(),
+      user_id:     user.id,
+      action:      'cycle_time_step_update',
+      entity_type: 'cycle_time_step',
+      entity_id:   req.params.stepId,
+      details:     JSON.stringify({ operation_type: body.operation_type }),
+      created_at:  new Date().toISOString(),
+    })
+
+    const [updated] = await db.select().from(cycleTimeSteps)
+      .where(eq(cycleTimeSteps.id, req.params.stepId))
+    return res.json({ success: true, data: updated })
+  } catch (err) {
+    if (err instanceof z.ZodError) {
+      return res.status(400).json({ success: false, error: err.errors[0]?.message, error_code: 'VALIDATION_ERROR' })
+    }
+    return res.status(500).json({ success: false, error: 'Internal server error', error_code: 'INTERNAL_ERROR' })
+  }
+})
+
 // GET /quotations/:id/material-breakdowns
 router.get('/:id/material-breakdowns', requireAuth, async (req: Request, res: Response) => {
   try {

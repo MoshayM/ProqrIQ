@@ -77,7 +77,10 @@ export const api = {
     exportExcel:(id: string)                       => client.get(`/quotations/${id}/export-excel`, { responseType: 'blob' }).then(r => r.data as Blob),
   },
   costLines:   (id: string) => ({ list: () => client.get(`/quotations/${id}/cost-lines`).then(d) }),
-  cycleTime:   (id: string) => ({ list: () => client.get(`/quotations/${id}/cycle-time-steps`).then(d) }),
+  cycleTime:   (id: string) => ({
+    list:   ()                           => client.get(`/quotations/${id}/cycle-time-steps`).then(d),
+    update: (stepId: string, u: unknown) => client.patch(`/quotations/${id}/cycle-time-steps/${stepId}`, u).then(d),
+  }),
   materials:   (id: string) => ({ list: () => client.get(`/quotations/${id}/material-breakdowns`).then(d) }),
   assumptions: {
     list:    (id: string)                         => client.get(`/quotations/${id}/assumptions`).then(d),
