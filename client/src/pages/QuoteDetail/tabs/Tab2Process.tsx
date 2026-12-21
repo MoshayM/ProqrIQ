@@ -5,6 +5,7 @@ import { api } from '../../../lib/api';
 import { Card, CardContent, CardHeader } from '../../../components/ui/card';
 import { Badge } from '../../../components/ui/badge';
 import { MachiningParamsEditor } from '../../../components/quote/MachiningParamsEditor';
+import { AIBadge } from '../../../components/ui/AIBadge';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -775,6 +776,10 @@ export default function Tab2Process({ quotation, quotationId }: TabProps) {
     <Card>
       <CardHeader>
         {/* Sub-tab navigation */}
+        <div className="flex items-center justify-between mb-1">
+          <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide">Process Breakdown</span>
+          <AIBadge label="AI-estimated" />
+        </div>
         <div className="flex gap-1 border-b border-gray-200 -mx-6 px-6 pb-0">
           {tabs.map((t) => (
             <button

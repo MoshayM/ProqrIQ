@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { MapPin, ArrowRight, Package, Truck } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { Card, CardContent, CardHeader } from '../../../components/ui/card';
+import { AIBadge } from '../../../components/ui/AIBadge';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -220,7 +221,10 @@ export default function Tab3Logistics({ quotation, quotationId }: TabProps) {
       {/* ── Supply Chain Routing ───────────────────────────────────────────── */}
       <Card>
         <CardHeader>
-          <h3 className="font-semibold text-gray-900">Supply Chain Routing</h3>
+          <div className="flex items-center gap-2.5">
+            <h3 className="font-semibold text-gray-900">Supply Chain Routing</h3>
+            <AIBadge label="AI-suggested" variant="suggestion" />
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="overflow-x-auto">
@@ -259,9 +263,10 @@ export default function Tab3Logistics({ quotation, quotationId }: TabProps) {
       {/* ── Volume Sensitivity Analysis ───────────────────────────────────── */}
       <Card>
         <CardHeader>
-          <h3 className="font-semibold text-gray-900">
-            Volume Sensitivity Analysis
-          </h3>
+          <div className="flex items-center gap-2.5">
+            <h3 className="font-semibold text-gray-900">Volume Sensitivity Analysis</h3>
+            <AIBadge label="AI-estimated" />
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           {costLinesLoading ? (

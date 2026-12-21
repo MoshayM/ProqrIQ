@@ -6,6 +6,7 @@ import { api } from '../../../lib/api';
 import { Button } from '../../../components/ui/button';
 import { Card, CardContent, CardHeader } from '../../../components/ui/card';
 import { Badge } from '../../../components/ui/badge';
+import { AIBadge } from '../../../components/ui/AIBadge';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -150,7 +151,10 @@ function AssumptionsSection({ quotationId }: { quotationId: string }) {
   return (
     <Card>
       <CardHeader>
-        <h3 className="font-semibold text-gray-900">Assumptions</h3>
+        <div className="flex items-center gap-2.5">
+          <h3 className="font-semibold text-gray-900">Assumptions</h3>
+          <AIBadge label="AI-inferred" variant="muted" />
+        </div>
       </CardHeader>
       <CardContent className="p-0">
         {/* All confirmed banner */}
@@ -270,9 +274,10 @@ function ValueEngineeringSection() {
   return (
     <Card>
       <CardHeader>
-        <h3 className="font-semibold text-gray-900">
-          Value Engineering Opportunities
-        </h3>
+        <div className="flex items-center gap-2.5">
+          <h3 className="font-semibold text-gray-900">Value Engineering Opportunities</h3>
+          <AIBadge label="AI-suggested" variant="suggestion" />
+        </div>
       </CardHeader>
       <CardContent>
         <div className="flex gap-3 rounded-lg bg-gray-50 border border-gray-200 px-4 py-4">
@@ -315,9 +320,10 @@ function NlQuerySection({ quotationId }: { quotationId: string }) {
   return (
     <Card>
       <CardHeader>
-        <h3 className="font-semibold text-gray-900">
-          Ask AI About This Quote
-        </h3>
+        <div className="flex items-center gap-2.5">
+          <h3 className="font-semibold text-gray-900">Ask AI About This Quote</h3>
+          <AIBadge label="AI-powered" variant="reasoning" />
+        </div>
       </CardHeader>
       <CardContent className="space-y-4">
         <form onSubmit={handleSubmit} className="space-y-3">

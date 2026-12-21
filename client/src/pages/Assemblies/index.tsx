@@ -9,6 +9,7 @@ import { api } from '../../lib/api'
 import { useAuth } from '../../hooks/useAuth'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card'
+import { AIBadge } from '../../components/ui/AIBadge'
 import { Badge } from '../../components/ui/badge'
 import { Skeleton } from '../../components/ui/skeleton'
 import { EmptyState } from '../../components/ui/empty-state'
@@ -601,7 +602,10 @@ function AssemblyDetail({ id }: { id: string }) {
                 {rollupData && (
                   <div className="space-y-6">
                     <div className="text-center py-8 bg-brand/5 rounded-xl border border-brand/10">
-                      <p className="text-xs text-[#9aa3b2] uppercase tracking-wider font-medium mb-2">Total Assembly Cost</p>
+                      <div className="flex items-center justify-center gap-2 mb-2">
+                        <p className="text-xs text-[#9aa3b2] uppercase tracking-wider font-medium">Total Assembly Cost</p>
+                        <AIBadge label="AI-estimated" />
+                      </div>
                       <p className="text-4xl font-bold text-brand font-mono">{fmt(rollupData.total_cost_eur)}</p>
                     </div>
 

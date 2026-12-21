@@ -8,6 +8,7 @@ import { Button } from '../../../components/ui/button';
 import { Card, CardContent, CardHeader } from '../../../components/ui/card';
 import { Badge } from '../../../components/ui/badge';
 import { HelpTooltip } from '../../../components/ui/HelpTooltip';
+import { AIBadge } from '../../../components/ui/AIBadge';
 import type { CostEstimateResult, AIValueEngineering } from '@shared/types';
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -199,8 +200,11 @@ export default function Step4() {
     <div className="space-y-6">
       <div className="flex items-start justify-between">
         <div>
-          <h2 className="text-2xl font-bold text-[#1e2d4e]">AI Cost Estimate</h2>
-          <p className="text-gray-500 mt-1">Review the AI-generated cost breakdown below.</p>
+          <div className="flex items-center gap-2.5 mb-1">
+            <h2 className="text-2xl font-bold text-[#1e2d4e]">AI Cost Estimate</h2>
+            <AIBadge label="AI-generated" />
+          </div>
+          <p className="text-gray-500">Review the AI-generated cost breakdown below. Validate before use in commercial decisions.</p>
         </div>
         <div className="flex flex-col items-end gap-1.5">
           <div className="flex items-center gap-2 text-sm">
@@ -337,7 +341,10 @@ export default function Step4() {
       {estimate.value_engineering.length > 0 && (
         <Card>
           <CardContent className="pt-6">
-            <h3 className="font-semibold text-[#1e2d4e] mb-3">Value Engineering Opportunities</h3>
+            <div className="flex items-center gap-2.5 mb-3">
+              <h3 className="font-semibold text-[#1e2d4e]">Value Engineering Opportunities</h3>
+              <AIBadge label="AI-suggested" variant="suggestion" />
+            </div>
             <div className="space-y-3">
               {estimate.value_engineering.map((ve, idx) => {
                 const savingsRange = veSavingsRange(ve);
@@ -368,7 +375,10 @@ export default function Step4() {
             onClick={() => setShowReasoning((v) => !v)}
             className="flex items-center justify-between w-full text-left"
           >
-            <h3 className="font-semibold text-[#1e2d4e]">AI Reasoning</h3>
+            <div className="flex items-center gap-2.5">
+              <h3 className="font-semibold text-[#1e2d4e]">AI Reasoning</h3>
+              <AIBadge label="AI-generated" variant="reasoning" />
+            </div>
             {showReasoning ? (
               <ChevronUp className="w-4 h-4 text-gray-400" />
             ) : (

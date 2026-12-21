@@ -13,6 +13,7 @@ import { api } from '../../../lib/api';
 import { Card, CardContent, CardHeader } from '../../../components/ui/card';
 import { Badge } from '../../../components/ui/badge';
 import { HelpTooltip } from '../../../components/ui/HelpTooltip';
+import { AIBadge } from '../../../components/ui/AIBadge';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -267,6 +268,7 @@ export default function Tab1Overview({ quotation, quotationId }: TabProps) {
 
       {/* ── Confidence & KB Coverage ──────────────────────────────────────── */}
       <div className="flex flex-wrap items-center gap-3">
+        <AIBadge label="AI-estimated" />
         <span
           className={`inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold ${confidenceBadge.bg} ${confidenceBadge.text}`}
         >
@@ -285,7 +287,10 @@ export default function Tab1Overview({ quotation, quotationId }: TabProps) {
       {/* ── Cost Breakdown Table ──────────────────────────────────────────── */}
       <Card>
         <CardHeader>
-          <h3 className="font-semibold text-gray-900">Cost Breakdown</h3>
+          <div className="flex items-center gap-2.5">
+            <h3 className="font-semibold text-gray-900">Cost Breakdown</h3>
+            <AIBadge />
+          </div>
         </CardHeader>
         <CardContent className="p-0">
           {isError ? (
@@ -494,7 +499,10 @@ export default function Tab1Overview({ quotation, quotationId }: TabProps) {
             className="flex w-full items-center justify-between cursor-pointer focus:outline-none"
             onClick={() => setShowReasoning((v) => !v)}
           >
-            <h3 className="font-semibold text-gray-900">AI Reasoning</h3>
+            <div className="flex items-center gap-2.5">
+              <h3 className="font-semibold text-gray-900">AI Reasoning</h3>
+              <AIBadge variant="reasoning" label="AI-generated" />
+            </div>
             {showReasoning ? (
               <ChevronUp className="h-4 w-4 text-gray-500" />
             ) : (

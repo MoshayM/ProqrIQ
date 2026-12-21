@@ -15,6 +15,7 @@ import { exportQuoteToPDF, exportBatchToPDF } from '../../services/pdfExport'
 import { useAuth } from '../../hooks/useAuth'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card'
+import { AIBadge } from '../../components/ui/AIBadge'
 import { Badge } from '../../components/ui/badge'
 import { ProgressBar } from '../../components/ui/progress-bar'
 import { Skeleton } from '../../components/ui/skeleton'
@@ -613,7 +614,10 @@ function BatchDetail({ id }: { id: string }) {
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>Costing Workflow</CardTitle>
+            <div className="flex items-center gap-2.5">
+              <CardTitle>Costing Workflow</CardTitle>
+              <AIBadge label="AI-estimated" />
+            </div>
             <span className="text-sm text-[#9aa3b2]">{batch.items.length} part{batch.items.length !== 1 ? 's' : ''}</span>
           </div>
           {/* Batch-level step legend */}
@@ -981,9 +985,10 @@ function BatchDetail({ id }: { id: string }) {
       {completedItems.length >= 2 && (
         <Card>
           <CardHeader>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <BarChart2 className="w-4 h-4 text-brand" />
               <CardTitle>Part Cost Comparison</CardTitle>
+              <AIBadge label="AI-estimated" />
             </div>
           </CardHeader>
           <CardContent>
