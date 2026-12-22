@@ -23,30 +23,41 @@ jobs:
           node-version: 20
           cache: npm
 
-      # ── 3. Install deps + build web ─────────────────────────────────────────
+      # ── 3. Install deps ─────────────────────────────────────────────────────
       - name: Install dependencies
         run: npm ci
 
+      # ── 4. Build web app ────────────────────────────────────────────────────
       - name: Build web app
         run: npm run build --workspace=client
 
-      # ── 4. Install CocoaPods ────────────────────────────────────────────────
-      - name: Install CocoaPods
-        run: sudo gem install cocoapods
+      # ── 5. CocoaPods — use pre-installed version on macos-latest ───────────
+      - name: Verify CocoaPods
+        run: |
+          pod --version || sudo gem install cocoapods --no-document
+          pod --version
 
-      # ── 5. Capacitor sync iOS ───────────────────────────────────────────────
-      - name: Capacitor sync iOS
+      # ── 6. Add iOS platform ─────────────────────────────────────────────────
+      - name: Add iOS platform
         working-directory: client
         run: |
-          npx cap add ios || true
-          npx cap sync ios
+          if [ ! -d "ios" ]; then
+            npx cap add ios
+          else
+            echo "ios/ already exists, skipping cap add"
+          fi
 
-      # ── 6. Pod install ──────────────────────────────────────────────────────
+      # ── 7. Capacitor sync iOS ───────────────────────────────────────────────
+      - name: Capacitor sync iOS
+        working-directory: client
+        run: npx cap sync ios
+
+      # ── 8. Pod install ──────────────────────────────────────────────────────
       - name: Pod install
         working-directory: client/ios/App
-        run: pod install
+        run: pod install --repo-update
 
-      # ── 7. Build unsigned IPA (no provisioning profile required) ───────────
+      # ── 9. Build unsigned archive ───────────────────────────────────────────
       - name: Build iOS archive
         working-directory: client/ios/App
         run: |
@@ -60,58 +71,46 @@ jobs:
             archive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-          || xcodebuild \
-            -workspace App.xcworkspace \
-            -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            -archivePath build/ProqrIQ.xcarchive \
-            archive \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
 
-      # ── 8. Export IPA ───────────────────────────────────────────────────────
-      - name: Export IPA
+      # ── 10. Package IPA ─────────────────────────────────────────────────────
+      - name: Package IPA
         working-directory: client/ios/App
         run: |
-          cat > ExportOptions.plist << 'EOF'
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key><string>development</string>
-            <key>compileBitcode</key><false/>
-            <key>signingStyle</key><string>manual</string>
-          </dict>
-          </plist>
-          EOF
-          xcodebuild -exportArchive \
-            -archivePath build/ProqrIQ.xcarchive \
-            -exportPath build/ipa \
-            -exportOptionsPlist ExportOptions.plist \
-            CODE_SIGNING_ALLOWED=NO || true
-          # Fallback: zip the .app from the archive
-          mkdir -p build/ipa
-          cd build/ProqrIQ.xcarchive/Products/Applications || true
-          if ls *.app 1>/dev/null 2>&1; then
-            mkdir -p ../../../../ipa/Payload
-            cp -r *.app ../../../../ipa/Payload/
-            cd ../../../../ipa
-            zip -r ProqrIQ.ipa Payload/
+          mkdir -p build/ipa/Payload
+          APP_PATH=$(find build/ProqrIQ.xcarchive/Products -name "*.app" 2>/dev/null | head -1)
+          if [ -z "$APP_PATH" ]; then
+            echo "No .app found in archive"
+            find build/ProqrIQ.xcarchive -type d | head -20
+            exit 1
+          fi
+          cp -r "$APP_PATH" build/ipa/Payload/
+          cd build/ipa
+          zip -r ProqrIQ.ipa Payload/
+          echo "IPA created: $(du -sh ProqrIQ.ipa)"
+
+      # ── 11. Compute SHA256 ──────────────────────────────────────────────────
+      - name: Compute SHA256
+        id: artifacts
+        run: |
+          VERSION=$(node -p "require('./client/package.json').version")
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          IPA_PATH="client/ios/App/build/ipa/ProqrIQ.ipa"
+          if [ -f "$IPA_PATH" ]; then
+            SHA=$(shasum -a 256 "$IPA_PATH" | awk '{print $1}')
+            echo "ipa_sha256=$SHA" >> $GITHUB_OUTPUT
+            echo "IPA SHA256: $SHA"
           fi
 
-      # ── 9. Upload IPA ───────────────────────────────────────────────────────
+      # ── 12. Upload IPA artifact ─────────────────────────────────────────────
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
           name: proqriq-ios-ipa
-          path: |
-            client/ios/App/build/ipa/*.ipa
+          path: client/ios/App/build/ipa/ProqrIQ.ipa
           retention-days: 30
 
-      # ── 10. Create GitHub Release ──────────────────────────────────────────
+      # ── 13. Create GitHub Release ───────────────────────────────────────────
       - name: Create Release
         if: github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
@@ -121,11 +120,14 @@ jobs:
           body: |
             ## ProqrIQ iOS IPA
 
+            **Version:** ${{ steps.artifacts.outputs.version }}
             **Build:** ${{ github.run_number }}
+            **Commit:** ${{ github.sha }}
+
+            ### SHA256 Checksum
+            **IPA:** `${{ steps.artifacts.outputs.ipa_sha256 }}`
 
             ### Install (unsigned — requires side-loading)
-            This IPA is unsigned (no Apple Developer account). To install:
-
             **Option A — AltStore:**
             1. Install [AltStore](https://altstore.io) on your Mac/PC and iPhone
             2. Open AltStore on your iPhone → tap **+** → select the `.ipa` file
@@ -134,11 +136,8 @@ jobs:
             1. Install [Sideloadly](https://sideloadly.io) on Mac/PC
             2. Connect iPhone, drag the `.ipa` into Sideloadly, sign in with Apple ID → Start
 
-            **Option C — Apple TestFlight (recommended for teams):**
-            Requires an Apple Developer account ($99/yr) — contact your admin.
-
             > The app connects to [proqriq.vercel.app](https://proqriq.vercel.app)
-          files: client/ios/App/build/ipa/*.ipa
+          files: client/ios/App/build/ipa/ProqrIQ.ipa
           draft: false
           prerelease: false
         env:

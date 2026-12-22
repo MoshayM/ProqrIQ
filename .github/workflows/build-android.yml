@@ -29,47 +29,56 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # ── 4. Install deps + build web ─────────────────────────────────────────
+      # ── 4. Install deps ─────────────────────────────────────────────────────
       - name: Install dependencies
         run: npm ci
 
+      # ── 5. Build web app ────────────────────────────────────────────────────
       - name: Build web app
         run: npm run build --workspace=client
 
-      # ── 5. Capacitor sync ───────────────────────────────────────────────────
-      - name: Capacitor sync Android
+      # ── 6. Add Android platform ─────────────────────────────────────────────
+      - name: Add Android platform
         working-directory: client
         run: |
-          npx cap add android || true
-          npx cap sync android
+          if [ ! -d "android" ]; then
+            npx cap add android
+          else
+            echo "android/ already exists, skipping cap add"
+          fi
 
-      # ── 6. Set version from package.json ───────────────────────────────────
+      # ── 7. Capacitor sync Android ───────────────────────────────────────────
+      - name: Capacitor sync Android
+        working-directory: client
+        run: npx cap sync android
+
+      # ── 8. Set version from package.json ───────────────────────────────────
       - name: Set version code
         working-directory: client/android
         run: |
           VERSION=$(node -p "require('../package.json').version")
-          BUILD=$(echo $GITHUB_RUN_NUMBER)
+          BUILD=$GITHUB_RUN_NUMBER
           echo "Version: $VERSION  Build: $BUILD"
           sed -i "s/versionCode 1/versionCode $BUILD/" app/build.gradle
           sed -i "s/versionName \"1.0\"/versionName \"$VERSION\"/" app/build.gradle
 
-      # ── 7. Make gradlew executable ──────────────────────────────────────────
+      # ── 9. Make gradlew executable ──────────────────────────────────────────
       - name: Make gradlew executable
         working-directory: client/android
         run: chmod +x gradlew
 
-      # ── 8. Build debug APK (no signing needed) ──────────────────────────────
+      # ── 10. Build debug APK ─────────────────────────────────────────────────
       - name: Build debug APK
         working-directory: client/android
         run: ./gradlew assembleDebug --no-daemon
 
-      # ── 9. Build release APK (signed with debug keystore for now) ──────────
+      # ── 11. Build release APK (no signing) ─────────────────────────────────
       - name: Build release APK
         working-directory: client/android
         run: ./gradlew assembleRelease --no-daemon
         continue-on-error: true
 
-      # ── 10. Rename + collect artifacts + SHA256 ─────────────────────────────
+      # ── 12. Collect artifacts + SHA256 ──────────────────────────────────────
       - name: Rename APK and compute checksums
         id: artifacts
         run: |
@@ -97,7 +106,7 @@ jobs:
 
           ls -lh artifacts/
 
-      # ── 11. Upload APK as artifact ──────────────────────────────────────────
+      # ── 13. Upload APK artifact ─────────────────────────────────────────────
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -105,7 +114,7 @@ jobs:
           path: artifacts/*.apk
           retention-days: 30
 
-      # ── 12. Create GitHub Release on master push ────────────────────────────
+      # ── 14. Create GitHub Release ────────────────────────────────────────────
       - name: Create Release
         if: github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
@@ -124,11 +133,10 @@ jobs:
 
             ### How to install
             1. Download `ProqrIQ-*-debug.apk` below
-            2. On your Android device: **Settings → Security → Install unknown apps** → enable for your browser or Files app
+            2. On your Android: **Settings → Security → Install unknown apps** → enable for your browser
             3. Open the downloaded APK and tap **Install**
-            4. Optionally verify: `sha256sum ProqrIQ-*-debug.apk` and compare with the hash above
 
-            > **Always up-to-date:** the APK is a Capacitor shell that loads [proqriq.vercel.app](https://proqriq.vercel.app) — every feature update is live without reinstalling.
+            > The APK loads [proqriq.vercel.app](https://proqriq.vercel.app) — feature updates are live without reinstalling.
           files: artifacts/*.apk
           draft: false
           prerelease: false
