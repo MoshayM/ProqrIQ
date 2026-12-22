@@ -7,7 +7,7 @@ import {
   Star, ChevronRight, X, Upload, BarChart3, MessageSquare, RefreshCw,
   CheckCircle, Zap, AlertTriangle, Users, Trash2, Filter,
   Maximize2, Minimize2, Layers, MousePointer2, ScanLine,
-  Mail, Phone, Link2, ExternalLink, Navigation,
+  Mail, Phone, Link2, ExternalLink, Navigation, Download,
 } from 'lucide-react'
 import type { TileStyle } from './MapView'
 import { PieChart, Pie, Cell, Tooltip as ReTooltip, ResponsiveContainer } from 'recharts'
@@ -15,6 +15,7 @@ import { api } from '../../lib/api'
 import { UpgradeGate } from '../../components/ui/UpgradeGate'
 import { useSubscription } from '../../hooks/useSubscription'
 import { useAuth } from '../../hooks/useAuth'
+import { exportNegotiationToPDF } from '../../services/pdfExport'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card'
 import { Skeleton } from '../../components/ui/skeleton'
@@ -704,6 +705,8 @@ function SupplierDetailPanel({ supplier, quotationId, onClose, expanded, onToggl
   onToggleExpand: () => void
 }) {
   const qc = useQueryClient()
+  const { user } = useAuth()
+  const { plan } = useSubscription()
   const [tab, setTab] = useState<RightPanelTab>('quotes')
   const [showAddQuote, setShowAddQuote] = useState(false)
   const [showCompose, setShowCompose] = useState(false)
@@ -711,6 +714,7 @@ function SupplierDetailPanel({ supplier, quotationId, onClose, expanded, onToggl
   const [negotiation, setNegotiation] = useState<any>(null)
   const [comparing, setComparing] = useState(false)
   const [negotiating, setNegotiating] = useState(false)
+  const [downloadingReport, setDownloadingReport] = useState(false)
 
   const caps: string[] = (() => {
     try { return JSON.parse(supplier.capabilities ?? '[]') } catch { return [] }
@@ -752,6 +756,23 @@ function SupplierDetailPanel({ supplier, quotationId, onClose, expanded, onToggl
     } finally {
       setNegotiating(false)
     }
+  }
+
+  function handleDownloadReport() {
+    if (!compareResult || !negotiation) return
+    setDownloadingReport(true)
+    try {
+      exportNegotiationToPDF(
+        supplier.name,
+        supplier.country_code,
+        quotationId,
+        compareResult,
+        negotiation,
+        { email: user?.email, id: user?.id, plan },
+      )
+      toast.success('Negotiation report downloaded')
+    } catch { toast.error('Failed to generate report') }
+    finally { setDownloadingReport(false) }
   }
 
   // ── Customer market share state ────────────────────────────────────────────
@@ -1229,6 +1250,16 @@ function SupplierDetailPanel({ supplier, quotationId, onClose, expanded, onToggl
                     </div>
                   </div>
                 )}
+                <div className="pt-2 border-t border-[#e5e8ef]">
+                  <Button
+                    variant="outline" size="sm" className="w-full"
+                    onClick={handleDownloadReport}
+                    disabled={downloadingReport}
+                    iconLeft={downloadingReport ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                  >
+                    Download Negotiation Report PDF
+                  </Button>
+                </div>
               </>
             )}
             {/* Compose Email — always available in Negotiate tab */}

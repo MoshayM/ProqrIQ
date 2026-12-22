@@ -686,3 +686,179 @@ export function exportAssemblyToPDF(
   const safeName = partName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)
   doc.save(`ProqrIQ_Assembly_${safeName}_${dateStamp}.pdf`)
 }
+
+// ─── Negotiation report PDF export ────────────────────────────────────────────
+
+interface NegotiationCompareCategory {
+  category: string
+  our_total: number
+  supplier_total: number
+  delta_eur: number
+  delta_pct: number
+  diverges: boolean
+}
+
+interface NegotiationCompareResult {
+  total_gap_eur: number
+  divergence_flag: boolean
+  by_category: NegotiationCompareCategory[]
+}
+
+interface NegotiationResult {
+  recommended_target_eur: number | null
+  talking_points: string[]
+}
+
+export function exportNegotiationToPDF(
+  supplierName: string,
+  supplierCountry: string,
+  quotationId: string | null,
+  compareResult: NegotiationCompareResult,
+  negotiation: NegotiationResult,
+  userInfo?: UserInfo,
+): void {
+  const doc = new jsPDF()
+  const reportId = buildReportId('NEG')
+  applyFingerprint(doc, reportId, userInfo)
+
+  const dateStamp = new Date().toISOString().slice(0, 10)
+  const fmtEur = (n: number) =>
+    new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n)
+
+  // ─── Cover header ─────────────────────────────────────────────────────────
+  doc.setFillColor(30, 45, 78)
+  doc.rect(0, 0, 210, 55, 'F')
+  doc.setTextColor(255, 255, 255)
+  doc.setFontSize(22)
+  doc.setFont('helvetica', 'bold')
+  doc.text('ProqrIQ', 14, 22)
+  doc.setFontSize(13)
+  doc.setFont('helvetica', 'normal')
+  doc.text('Supplier Negotiation Report', 14, 35)
+  doc.setFontSize(9)
+  doc.text(`Generated: ${dateStamp}`, 14, 47)
+  doc.text('Confidential — for internal use only', 120, 47)
+
+  // ─── Report metadata ──────────────────────────────────────────────────────
+  doc.setTextColor(0, 0, 0)
+  autoTable(doc, {
+    startY: 65,
+    head: [],
+    body: [
+      ['Supplier',    supplierName],
+      ['Country',     supplierCountry || '—'],
+      ['Quotation',   quotationId ? quotationId.slice(0, 8).toUpperCase() : '—'],
+      ['Report ID',   reportId],
+      ['Prepared by', userInfo?.email ?? 'ProqrIQ User'],
+    ],
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 45 } },
+    styles: { fontSize: 9, cellPadding: 3 },
+    theme: 'plain',
+    alternateRowStyles: { fillColor: [248, 249, 252] },
+    margin: { left: 14, right: 14 },
+  })
+
+  // ─── Target price callout ─────────────────────────────────────────────────
+  if (negotiation.recommended_target_eur !== null) {
+    const y = (doc as any).lastAutoTable.finalY + 10
+    doc.setFillColor(240, 253, 244)
+    doc.setDrawColor(134, 239, 172)
+    doc.roundedRect(14, y, 182, 22, 3, 3, 'FD')
+    doc.setFontSize(9)
+    doc.setTextColor(21, 128, 61)
+    doc.setFont('helvetica', 'normal')
+    doc.text('Recommended Target Price (floored at should-cost)', 20, y + 8)
+    doc.setFontSize(16)
+    doc.setFont('helvetica', 'bold')
+    doc.text(fmtEur(negotiation.recommended_target_eur), 20, y + 18)
+  }
+
+  // ─── Apple-to-apple comparison table ─────────────────────────────────────
+  const compY = (doc as any).lastAutoTable?.finalY
+    ? (doc as any).lastAutoTable.finalY + (negotiation.recommended_target_eur !== null ? 40 : 10)
+    : 130
+
+  doc.setFontSize(12)
+  doc.setFont('helvetica', 'bold')
+  doc.setTextColor(0, 0, 0)
+  doc.text('Cost Comparison', 14, compY)
+
+  // Total gap summary row
+  const gapPositive = compareResult.total_gap_eur > 0
+  autoTable(doc, {
+    startY: compY + 6,
+    head: [['Category', 'Our Should-Cost', 'Supplier Quote', 'Gap (€)', 'Gap (%)', 'Flag']],
+    body: [
+      ...compareResult.by_category.map(cat => [
+        cat.category.replace(/_/g, ' '),
+        fmtEur(cat.our_total),
+        fmtEur(cat.supplier_total),
+        (cat.delta_eur > 0 ? '+' : '') + fmtEur(cat.delta_eur),
+        (cat.delta_pct > 0 ? '+' : '') + cat.delta_pct.toFixed(1) + '%',
+        cat.diverges ? '⚠ >15%' : '✓',
+      ]),
+      [
+        'TOTAL',
+        '—',
+        '—',
+        (compareResult.total_gap_eur > 0 ? '+' : '') + fmtEur(compareResult.total_gap_eur),
+        '',
+        compareResult.divergence_flag ? '⚠ Divergence' : '✓ OK',
+      ],
+    ],
+    headStyles: { fillColor: [30, 45, 78], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+    styles: { fontSize: 8, cellPadding: 2.5 },
+    columnStyles: {
+      1: { font: 'courier', halign: 'right' },
+      2: { font: 'courier', halign: 'right' },
+      3: { font: 'courier', halign: 'right' },
+      4: { halign: 'center' },
+      5: { halign: 'center' },
+    },
+    willDrawCell: (data) => {
+      if (data.section === 'body' && data.row.index === compareResult.by_category.length) {
+        data.cell.styles.fontStyle = 'bold'
+        data.cell.styles.fillColor = gapPositive ? [240, 253, 244] : [254, 242, 242]
+      }
+      if (data.section === 'body' && data.column.index === 5) {
+        const val = String(data.cell.raw)
+        data.cell.styles.textColor = val.startsWith('⚠') ? [180, 83, 9] : [22, 101, 52]
+      }
+    },
+    alternateRowStyles: { fillColor: [248, 249, 252] },
+    margin: { left: 14, right: 14 },
+  })
+
+  // ─── Talking points ───────────────────────────────────────────────────────
+  if (negotiation.talking_points?.length > 0) {
+    const tpY = (doc as any).lastAutoTable.finalY + 12
+    const needsPage = tpY > 240
+    if (needsPage) doc.addPage()
+    const startY = needsPage ? 20 : tpY
+
+    doc.setFontSize(12)
+    doc.setFont('helvetica', 'bold')
+    doc.setTextColor(0, 0, 0)
+    doc.text('Negotiation Talking Points', 14, startY)
+
+    autoTable(doc, {
+      startY: startY + 6,
+      head: [['#', 'Talking Point']],
+      body: negotiation.talking_points.map((pt: string, i: number) => [String(i + 1), pt]),
+      headStyles: { fillColor: [30, 45, 78], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+      styles: { fontSize: 9, cellPadding: 3 },
+      columnStyles: { 0: { cellWidth: 10, halign: 'center', fontStyle: 'bold' } },
+      alternateRowStyles: { fillColor: [248, 249, 252] },
+      margin: { left: 14, right: 14 },
+    })
+  }
+
+  addPageFooters(doc, reportId, userInfo)
+
+  if (userInfo?.plan === 'free' || !userInfo?.plan) {
+    addWatermark(doc, 'AI ESTIMATE — VERIFY BEFORE USE')
+  }
+
+  const safeName = supplierName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30)
+  doc.save(`ProqrIQ_Negotiation_${safeName}_${dateStamp}.pdf`)
+}
