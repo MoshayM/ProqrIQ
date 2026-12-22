@@ -46,7 +46,13 @@ jobs:
       # ── 7. Capacitor sync (copies web assets into existing android/ project) ─
       - name: Capacitor sync Android
         working-directory: client
-        run: node ../node_modules/@capacitor/cli/bin/capacitor sync android
+        run: |
+          echo "=== checking cap binary ==="
+          ls -la ../node_modules/@capacitor/cli/bin/ 2>&1 || echo "MISSING bin dir"
+          echo "=== cap version ==="
+          node ../node_modules/@capacitor/cli/bin/capacitor --version 2>&1 || echo "FAILED: cap --version"
+          echo "=== cap sync android ==="
+          node ../node_modules/@capacitor/cli/bin/capacitor sync android 2>&1
 
       # ── 7. Set version from package.json ───────────────────────────────────
       - name: Set version code
