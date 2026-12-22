@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # ── 1. Checkout ────────────────────────────────────────────────────────
+      # ── 1. Checkout (android/ is committed to repo) ─────────────────────────
       - uses: actions/checkout@v4
 
       # ── 2. Node.js ─────────────────────────────────────────────────────────
@@ -29,7 +29,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # ── 4. Install deps ─────────────────────────────────────────────────────
+      # ── 4. Install npm deps ─────────────────────────────────────────────────
       - name: Install dependencies
         run: npm ci
 
@@ -37,22 +37,12 @@ jobs:
       - name: Build web app
         run: npm run build --workspace=client
 
-      # ── 6. Add Android platform ─────────────────────────────────────────────
-      - name: Add Android platform
-        working-directory: client
-        run: |
-          if [ ! -d "android" ]; then
-            npx cap add android
-          else
-            echo "android/ already exists, skipping cap add"
-          fi
-
-      # ── 7. Capacitor sync Android ───────────────────────────────────────────
+      # ── 6. Capacitor sync (copies web assets into existing android/ project) ─
       - name: Capacitor sync Android
         working-directory: client
         run: npx cap sync android
 
-      # ── 8. Set version from package.json ───────────────────────────────────
+      # ── 7. Set version from package.json ───────────────────────────────────
       - name: Set version code
         working-directory: client/android
         run: |
@@ -62,23 +52,23 @@ jobs:
           sed -i "s/versionCode 1/versionCode $BUILD/" app/build.gradle
           sed -i "s/versionName \"1.0\"/versionName \"$VERSION\"/" app/build.gradle
 
-      # ── 9. Make gradlew executable ──────────────────────────────────────────
+      # ── 8. Make gradlew executable ──────────────────────────────────────────
       - name: Make gradlew executable
         working-directory: client/android
         run: chmod +x gradlew
 
-      # ── 10. Build debug APK ─────────────────────────────────────────────────
+      # ── 9. Build debug APK ─────────────────────────────────────────────────
       - name: Build debug APK
         working-directory: client/android
         run: ./gradlew assembleDebug --no-daemon
 
-      # ── 11. Build release APK (no signing) ─────────────────────────────────
+      # ── 10. Build release APK (unsigned, continue on error) ─────────────────
       - name: Build release APK
         working-directory: client/android
         run: ./gradlew assembleRelease --no-daemon
         continue-on-error: true
 
-      # ── 12. Collect artifacts + SHA256 ──────────────────────────────────────
+      # ── 11. Collect artifacts + SHA256 ──────────────────────────────────────
       - name: Rename APK and compute checksums
         id: artifacts
         run: |
@@ -88,25 +78,28 @@ jobs:
 
           DEBUG_SRC="client/android/app/build/outputs/apk/debug/app-debug.apk"
           DEBUG_DEST="artifacts/ProqrIQ-${VERSION}-debug.apk"
-          UNSIGNED_SRC="client/android/app/build/outputs/apk/release/app-release-unsigned.apk"
-          UNSIGNED_DEST="artifacts/ProqrIQ-${VERSION}-release-unsigned.apk"
 
           if [ -f "$DEBUG_SRC" ]; then
             cp "$DEBUG_SRC" "$DEBUG_DEST"
             SHA=$(sha256sum "$DEBUG_DEST" | awk '{print $1}')
             echo "debug_sha256=$SHA" >> $GITHUB_OUTPUT
             echo "debug_name=ProqrIQ-${VERSION}-debug.apk" >> $GITHUB_OUTPUT
+            ls -lh "$DEBUG_DEST"
+          else
+            echo "ERROR: debug APK not found at $DEBUG_SRC"
+            find client/android/app/build -name "*.apk" 2>/dev/null || echo "No APKs found"
+            exit 1
           fi
 
+          UNSIGNED_SRC="client/android/app/build/outputs/apk/release/app-release-unsigned.apk"
           if [ -f "$UNSIGNED_SRC" ]; then
-            cp "$UNSIGNED_SRC" "$UNSIGNED_DEST" || true
+            UNSIGNED_DEST="artifacts/ProqrIQ-${VERSION}-release-unsigned.apk"
+            cp "$UNSIGNED_SRC" "$UNSIGNED_DEST"
             SHA=$(sha256sum "$UNSIGNED_DEST" | awk '{print $1}')
             echo "release_sha256=$SHA" >> $GITHUB_OUTPUT
           fi
 
-          ls -lh artifacts/
-
-      # ── 13. Upload APK artifact ─────────────────────────────────────────────
+      # ── 12. Upload APK artifact ─────────────────────────────────────────────
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -114,7 +107,7 @@ jobs:
           path: artifacts/*.apk
           retention-days: 30
 
-      # ── 14. Create GitHub Release ────────────────────────────────────────────
+      # ── 13. Create GitHub Release ────────────────────────────────────────────
       - name: Create Release
         if: github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
