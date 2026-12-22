@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Plus, Eye, Trash2, ChevronLeft, Loader2, X, Layers, Package, Link2, ShoppingCart, Download, Zap } from 'lucide-react'
 import { api } from '../../lib/api'
+import { exportAssemblyToPDF } from '../../services/pdfExport'
 import { useAuth } from '../../hooks/useAuth'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card'
@@ -402,7 +403,9 @@ function AssemblyDetail({ id }: { id: string }) {
   const [isCostingChildren, setIsCostingChildren] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
-  const { canUse } = useSubscription()
+  const [isExportingPdf, setIsExportingPdf] = useState(false)
+  const { canUse, plan } = useSubscription()
+  const { user } = useAuth()
 
   const { data: quotation } = useQuery<Quotation>({ queryKey: ['quote', id], queryFn: () => api.quotes.get(id) })
   const { data: components = [] } = useQuery<AssemblyComponent[]>({
@@ -448,6 +451,21 @@ function AssemblyDetail({ id }: { id: string }) {
       toast.success('Export downloaded')
     } catch { toast.error('Export failed') }
     finally { setIsExporting(false) }
+  }
+
+  async function handlePdfExport() {
+    setIsExportingPdf(true)
+    try {
+      let rollup = rollupData
+      if (!rollup) {
+        rollup = await api.assemblies.rollup(id)
+        setRollupData(rollup)
+      }
+      const ops = costLines.filter(cl => cl.category === 'assembly')
+      exportAssemblyToPDF(quotation, components, rollup, ops, { email: user?.email, id: user?.id, plan })
+      toast.success('Assembly PDF downloaded')
+    } catch { toast.error('Failed to generate PDF') }
+    finally { setIsExportingPdf(false) }
   }
 
   async function handleRollup() {
@@ -708,13 +726,13 @@ function AssemblyDetail({ id }: { id: string }) {
                       Download Excel
                     </Button>
                   )}
-                  <Button variant="outline" size="lg" onClick={() => toast.info('PDF export coming soon')}
-                    iconLeft={<Download className="w-4 h-4" />} className="px-8 text-[#9aa3b2]">
+                  <Button variant="outline" size="lg" onClick={handlePdfExport} loading={isExportingPdf}
+                    iconLeft={<Download className="w-4 h-4" />} className="px-8">
                     Download PDF
                   </Button>
                 </div>
                 <p className="text-xs text-[#9aa3b2] text-center">
-                  PDF export is coming in a future release. Use Excel for full data fidelity.
+                  PDF includes BOM, cost rollup, and assembly operations. AI-estimated — validate before commercial use.
                 </p>
               </div>
             )}

@@ -503,3 +503,186 @@ export function exportBatchToPDF(
 
   doc.save(`ProqrIQ_Batch_${batchId.slice(0, 8).toUpperCase()}_${dateStamp}.pdf`)
 }
+
+// ─── Assembly PDF export ───────────────────────────────────────────────────────
+
+interface AssemblyComponent {
+  id: string
+  component_type: string
+  quantity: number
+  notes: string | null
+  child_quotation: { id: string; status: string; confidence_score: number | null; cost_eur: number | null; part: { name: string; part_number: string | null } } | null
+  child_part: { id: string; name: string; part_number: string | null } | null
+}
+
+interface AssemblyRollup {
+  total_cost_eur: number
+  component_costs: Array<{ part_name: string; cost_eur: number; quantity: number; subtotal_eur: number }>
+  assembly_ops_cost_eur: number
+  confidence_min: number
+  confidence_avg: number
+}
+
+interface AssemblyCostLine {
+  id: string; category: string; label: string; value_eur: number; source_tier: number; notes: string | null
+}
+
+export function exportAssemblyToPDF(
+  quotation: any,
+  components: AssemblyComponent[],
+  rollupData: AssemblyRollup | null,
+  assemblyOps: AssemblyCostLine[],
+  userInfo?: UserInfo,
+): void {
+  const doc = new jsPDF()
+  const reportId = buildReportId('ASM')
+  applyFingerprint(doc, reportId, userInfo)
+
+  const dateStamp  = new Date().toISOString().slice(0, 10)
+  const partName   = quotation?.part?.name ?? 'Assembly'
+  const partNumber = quotation?.part?.part_number ?? ''
+  const totalCost  = rollupData?.total_cost_eur ?? quotation?.cost_eur ?? null
+  const confidence = rollupData?.confidence_avg ?? quotation?.confidence_score ?? null
+
+  // ─── Cover header ─────────────────────────────────────────────────────────
+  doc.setFillColor(30, 45, 78)
+  doc.rect(0, 0, 210, 55, 'F')
+  doc.setTextColor(255, 255, 255)
+  doc.setFontSize(22)
+  doc.setFont('helvetica', 'bold')
+  doc.text('ProqrIQ', 14, 22)
+  doc.setFontSize(13)
+  doc.setFont('helvetica', 'normal')
+  doc.text('Assembly Cost Report', 14, 35)
+  doc.setFontSize(9)
+  doc.text(`Generated: ${formatDate(new Date().toISOString())}`, 14, 47)
+  doc.text('Valid for 30 days · AI-estimated — validate before use', 120, 47)
+
+  // ─── Assembly summary ─────────────────────────────────────────────────────
+  doc.setTextColor(0, 0, 0)
+  doc.setFontSize(14)
+  doc.setFont('helvetica', 'bold')
+  doc.text('Assembly Summary', 14, 72)
+
+  autoTable(doc, {
+    startY: 78,
+    head: [],
+    body: [
+      ['Assembly Name', partName],
+      ['Part Number',   partNumber || '—'],
+      ['Status',        quotation?.status ?? '—'],
+      ['Confidence',    confidence !== null ? `${Math.round(confidence * 100)}%` : '—'],
+      ['Total Cost',    totalCost !== null ? new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(totalCost) : '—'],
+      ['Components',    String(components.length)],
+      ['Generated',     dateStamp],
+    ],
+    columnStyles: { 0: { fontStyle: 'bold', cellWidth: 50 }, 1: { font: 'courier' } },
+    styles: { fontSize: 9, cellPadding: 3 },
+    theme: 'plain',
+    alternateRowStyles: { fillColor: [248, 249, 252] },
+    margin: { left: 14, right: 14 },
+  })
+
+  // ─── BOM table ────────────────────────────────────────────────────────────
+  doc.addPage()
+  doc.setFontSize(13)
+  doc.setFont('helvetica', 'bold')
+  doc.setTextColor(0, 0, 0)
+  doc.text('Bill of Materials', 14, 20)
+
+  const bomRows = components.map(comp => {
+    const name  = comp.child_quotation?.part?.name ?? comp.child_part?.name ?? '—'
+    const pn    = comp.child_quotation?.part?.part_number ?? comp.child_part?.part_number ?? '—'
+    const type  = comp.component_type.replace(/_/g, ' ')
+    const qty   = String(comp.quantity)
+    const cost  = comp.child_quotation?.cost_eur
+    const sub   = cost !== null && cost !== undefined ? cost * comp.quantity : null
+    const fmtEur = (n: number | null) =>
+      n !== null ? new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n) : '—'
+    const conf  = comp.child_quotation?.confidence_score
+    return [name, pn, type, qty, fmtEur(cost ?? null), fmtEur(sub), conf !== null && conf !== undefined ? `${Math.round(conf * 100)}%` : '—']
+  })
+
+  autoTable(doc, {
+    startY: 26,
+    head: [['Part Name', 'Part #', 'Type', 'Qty', 'Unit Cost', 'Subtotal', 'Conf.']],
+    body: bomRows,
+    headStyles: { fillColor: [30, 45, 78], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+    styles: { fontSize: 8, cellPadding: 2.5 },
+    columnStyles: { 4: { font: 'courier', halign: 'right' }, 5: { font: 'courier', halign: 'right', fontStyle: 'bold' }, 6: { halign: 'center' } },
+    alternateRowStyles: { fillColor: [248, 249, 252] },
+    margin: { left: 14, right: 14 },
+  })
+
+  // ─── Rollup summary ───────────────────────────────────────────────────────
+  if (rollupData) {
+    const finalY = (doc as any).lastAutoTable.finalY ?? 100
+    const needsPage = finalY > 220
+    if (needsPage) doc.addPage()
+    const rollupY = needsPage ? 20 : finalY + 12
+
+    doc.setFontSize(12)
+    doc.setFont('helvetica', 'bold')
+    doc.setTextColor(0, 0, 0)
+    doc.text('Cost Rollup', 14, rollupY)
+
+    const fmtEur = (n: number) =>
+      new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n)
+
+    autoTable(doc, {
+      startY: rollupY + 6,
+      head: [['Cost Element', 'Amount (EUR)']],
+      body: [
+        ...rollupData.component_costs.map(c => [`  ${c.part_name} × ${c.quantity}`, fmtEur(c.subtotal_eur)]),
+        ['Assembly Operations', fmtEur(rollupData.assembly_ops_cost_eur)],
+        ['TOTAL', fmtEur(rollupData.total_cost_eur)],
+      ],
+      headStyles: { fillColor: [30, 45, 78], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+      styles: { fontSize: 9, cellPadding: 2.5 },
+      columnStyles: { 1: { font: 'courier', halign: 'right' } },
+      bodyStyles: {},
+      willDrawCell: (data) => {
+        if (data.row.index === rollupData.component_costs.length + 1 && data.section === 'body') {
+          data.cell.styles.fontStyle = 'bold'
+          data.cell.styles.fillColor = [240, 243, 250]
+        }
+      },
+      alternateRowStyles: { fillColor: [248, 249, 252] },
+      margin: { left: 14, right: 14 },
+    })
+  }
+
+  // ─── Assembly ops cost lines ──────────────────────────────────────────────
+  if (assemblyOps.length > 0) {
+    doc.addPage()
+    doc.setFontSize(12)
+    doc.setFont('helvetica', 'bold')
+    doc.setTextColor(0, 0, 0)
+    doc.text('Assembly Operations Breakdown', 14, 20)
+
+    autoTable(doc, {
+      startY: 26,
+      head: [['Operation', 'Cost (EUR)', 'Tier', 'Notes']],
+      body: assemblyOps.map(op => [
+        op.label,
+        new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(op.value_eur),
+        String(op.source_tier),
+        op.notes ?? '—',
+      ]),
+      headStyles: { fillColor: [30, 45, 78], textColor: 255, fontSize: 8, fontStyle: 'bold' },
+      styles: { fontSize: 8, cellPadding: 2.5 },
+      columnStyles: { 1: { font: 'courier', halign: 'right' }, 2: { halign: 'center' } },
+      alternateRowStyles: { fillColor: [248, 249, 252] },
+      margin: { left: 14, right: 14 },
+    })
+  }
+
+  addPageFooters(doc, reportId, userInfo)
+
+  if (userInfo?.plan === 'free' || !userInfo?.plan) {
+    addWatermark(doc, 'AI ESTIMATE — VERIFY BEFORE USE')
+  }
+
+  const safeName = partName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40)
+  doc.save(`ProqrIQ_Assembly_${safeName}_${dateStamp}.pdf`)
+}
