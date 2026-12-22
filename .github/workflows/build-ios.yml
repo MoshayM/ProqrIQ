@@ -39,16 +39,21 @@ jobs:
 
       # ── 6. Add iOS platform ─────────────────────────────────────────────────
       - name: Add iOS platform
+        working-directory: client
         run: |
-          if [ ! -d "client/ios" ]; then
-            npm run cap:add:ios --workspace=client
+          CAP="$(npm root)/.bin/cap"
+          if [ ! -d "ios" ]; then
+            node "$CAP" add ios
           else
             echo "ios/ already exists, skipping cap add"
           fi
 
       # ── 7. Capacitor sync iOS ───────────────────────────────────────────────
       - name: Capacitor sync iOS
-        run: npm run cap:sync:ios --workspace=client
+        working-directory: client
+        run: |
+          CAP="$(npm root)/.bin/cap"
+          node "$CAP" sync ios
 
       # ── 8. Pod install ──────────────────────────────────────────────────────
       - name: Pod install

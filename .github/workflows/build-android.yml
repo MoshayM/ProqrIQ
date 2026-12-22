@@ -45,7 +45,11 @@ jobs:
 
       # ── 7. Capacitor sync (copies web assets into existing android/ project) ─
       - name: Capacitor sync Android
-        run: npm run cap:sync:android --workspace=client
+        working-directory: client
+        run: |
+          CAP="$(npm root)/.bin/cap"
+          echo "Cap binary: $CAP"
+          node "$CAP" sync android
 
       # ── 7. Set version from package.json ───────────────────────────────────
       - name: Set version code
