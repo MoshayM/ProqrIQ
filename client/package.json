@@ -7,6 +7,9 @@
     "dev": "vite --port 5299",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "cap:sync:android": "cap sync android",
+    "cap:sync:ios": "cap sync ios",
+    "cap:add:ios": "cap add ios",
     "tauri:dev": "npx @tauri-apps/cli@2 dev",
     "tauri:build": "npx @tauri-apps/cli@2 build",
     "tauri:icon": "npx @tauri-apps/cli@2 icon public/icon-512.png"
