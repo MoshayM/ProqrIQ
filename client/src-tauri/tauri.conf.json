@@ -5,15 +5,12 @@
   "identifier": "com.proqriq.app",
   "build": {
     "frontendDist": "https://proqriq.vercel.app",
-    "devUrl": "https://proqriq.vercel.app",
-    "beforeBuildCommand": "",
-    "beforeDevCommand": ""
+    "devUrl": "https://proqriq.vercel.app"
   },
   "app": {
     "windows": [
       {
         "label": "main",
-        "url": "https://proqriq.vercel.app",
         "title": "ProqrIQ — Cost Engineering",
         "width": 1280,
         "height": 800,
@@ -40,8 +37,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": {},
-    "externalBin": [],
     "copyright": "© 2026 Pepperl+Fuchs",
     "category": "Business",
     "shortDescription": "AI-powered cost engineering",

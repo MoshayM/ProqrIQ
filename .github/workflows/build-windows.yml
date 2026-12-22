@@ -40,9 +40,14 @@ jobs:
       # ── 6. Build Tauri NSIS installer ───────────────────────────────────────
       # The app loads https://proqriq.vercel.app — no frontend build needed.
       # NSIS user-install: no administrator rights required.
+      - name: Tauri environment info
+        working-directory: client
+        run: npx @tauri-apps/cli@2 info
+        continue-on-error: true
+
       - name: Build Tauri Windows installer
         working-directory: client
-        run: npx tauri build --bundles nsis
+        run: npx @tauri-apps/cli@2 build --bundles nsis
         env:
           NODE_ENV: production
 
