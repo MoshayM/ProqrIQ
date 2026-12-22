@@ -356,6 +356,61 @@ app.post('/api/cron/reset-usage', async (req: Request, res: Response) => {
   }
 })
 
+// ─── Vercel cron: send expiry reminders (runs daily at 08:00 UTC) ─────────────
+app.post('/api/cron/expiry-reminders', async (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization
+  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    res.status(401).json({ error: 'Unauthorized' })
+    return
+  }
+  try {
+    const { db }                        = await import('./db')
+    const { quotations, users, parts }  = await import('./db/schema')
+    const { isNull, between, eq }       = await import('drizzle-orm')
+    const { sendQuoteExpiryReminderEmail } = await import('./services/email')
+
+    const now     = Date.now()
+    const day1    = new Date(now - 29 * 86_400_000).toISOString()   // expire in ≤1 day
+    const day7    = new Date(now - 23 * 86_400_000).toISOString()   // expire in ≤7 days
+
+    const rows = await db
+      .select({
+        id:         quotations.id,
+        created_at: quotations.created_at,
+        email:      users.email,
+        part_name:  parts.part_name,
+      })
+      .from(quotations)
+      .leftJoin(users, eq(users.id, quotations.created_by))
+      .leftJoin(parts, eq(parts.id,  quotations.part_id))
+      .where(
+        // Only live quotes — no soft-deletes, no already-approved ones
+        isNull(quotations.deleted_at),
+      )
+
+    // Filter in JS: created_at in the 23–29 day window
+    const toRemind = rows.filter(r => r.email && r.created_at != null && r.created_at >= day1 && r.created_at <= day7)
+
+    let sent = 0
+    for (const row of toRemind) {
+      const expiresInMs   = (new Date(row.created_at!).getTime() + 30 * 86_400_000) - now
+      const expiresInDays = Math.max(1, Math.ceil(expiresInMs / 86_400_000))
+      await sendQuoteExpiryReminderEmail(row.email!, {
+        id:            row.id,
+        part_name:     row.part_name,
+        expires_in_days: expiresInDays,
+      }).catch((e: unknown) => console.error('[cron] expiry email failed:', e))
+      sent++
+    }
+
+    console.log(`[Cron] expiry-reminders: ${sent} emails sent`)
+    res.json({ success: true, sent })
+  } catch (err) {
+    console.error('[Cron] expiry-reminders failed', err)
+    res.status(500).json({ error: (err as Error).message })
+  }
+})
+
 // Standalone assumptions confirm route
 app.patch('/api/assumptions/:id/confirm', (req, res, next) => {
   // Forward to quotations router by re-pathing

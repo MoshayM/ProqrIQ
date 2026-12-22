@@ -189,6 +189,94 @@ export async function sendBatchCompleteEmail(
   await send(recipientEmail, `[ProqrIQ] Batch "${name}" complete — ${passed}/${total} costed`, base('Batch Complete', body))
 }
 
+// ── Welcome (to new registrant) ──────────────────────────────────────────────
+
+export async function sendWelcomeEmail(
+  recipientEmail: string,
+  fullName: string,
+): Promise<void> {
+  const body = `
+    <h2 style="margin:0 0 4px;font-size:20px;color:#0f1729;">Welcome to ProqrIQ, ${fullName.split(' ')[0]}!</h2>
+    <p style="margin:0 0 20px;font-size:14px;color:#9aa3b2;">Your account is ready. Here's how to get started.</p>
+    <div style="space-y:12px;">
+      ${[
+        ['1. Upload a part drawing', 'Start a new quote (press N), upload your engineering drawing, and let AI analyse it.'],
+        ['2. Review the cost estimate', 'Check the AI-generated breakdown — material, labour, cycle time, overheads.'],
+        ['3. Submit for approval', 'Once confident, submit the quote to your CEO for sign-off.'],
+        ['4. Explore bulk & assembly', 'Cost up to 50 parts at once, or build a full BOM assembly with roll-up.'],
+      ].map(([title, desc]) => `
+        <div style="display:flex;gap:12px;margin-bottom:12px;padding:12px;background:#f8f9fc;border-radius:8px;">
+          <div style="flex:1;">
+            <p style="margin:0 0 2px;font-size:13px;font-weight:600;color:#0f1729;">${title}</p>
+            <p style="margin:0;font-size:12px;color:#9aa3b2;">${desc}</p>
+          </div>
+        </div>`).join('')}
+    </div>
+    ${ctaButton('Open ProqrIQ →', APP_URL)}
+    <p style="margin-top:16px;font-size:11px;color:#9aa3b2;">
+      Need help? Use the Help Assistant (? button) inside the app, or reply to this email.
+    </p>
+  `
+  await send(recipientEmail, 'Welcome to ProqrIQ — here\'s how to get started', base('Welcome to ProqrIQ', body))
+}
+
+// ── Organisation invite (to invitee) ─────────────────────────────────────────
+
+export async function sendOrgInviteEmail(
+  recipientEmail: string,
+  opts: { orgName: string; inviterName: string; role: string },
+): Promise<void> {
+  const { orgName, inviterName, role } = opts
+  const roleLabel = role.replace('_', ' ')
+
+  const body = `
+    <h2 style="margin:0 0 4px;font-size:20px;color:#0f1729;">You've been invited to join ${orgName}</h2>
+    <p style="margin:0 0 20px;font-size:14px;color:#9aa3b2;">${inviterName} has added you as a <strong>${roleLabel}</strong> on ProqrIQ.</p>
+    <table cellpadding="0" cellspacing="0" style="margin-bottom:20px;width:100%;">
+      ${metaRow('Organisation', orgName)}
+      ${metaRow('Your role', roleLabel)}
+      ${metaRow('Invited by', inviterName)}
+    </table>
+    <div style="padding:16px;background:#f0f4ff;border:1px solid #c7d2fe;border-radius:8px;margin-bottom:20px;">
+      <p style="margin:0;font-size:13px;color:#1e2d4e;">
+        <strong>Already have a ProqrIQ account?</strong> Sign in with this email address and you'll automatically be linked to the organisation.
+        <br/><br/>
+        <strong>New to ProqrIQ?</strong> Register with this email address to join.
+      </p>
+    </div>
+    ${ctaButton('Accept Invitation →', `${APP_URL}/register`)}
+  `
+  await send(recipientEmail, `${inviterName} invited you to ${orgName} on ProqrIQ`, base('Organisation Invitation', body))
+}
+
+// ── Quote expiry reminder (to creator) ───────────────────────────────────────
+
+export async function sendQuoteExpiryReminderEmail(
+  recipientEmail: string,
+  quote: { id: string; part_name?: string | null; expires_in_days: number },
+): Promise<void> {
+  const partName = quote.part_name ?? 'Unknown Part'
+  const shortId = quote.id.slice(0, 8).toUpperCase()
+  const urgent = quote.expires_in_days <= 3
+
+  const body = `
+    <h2 style="margin:0 0 4px;font-size:20px;color:#0f1729;">Your quotation expires ${urgent ? 'very soon' : `in ${quote.expires_in_days} days`}</h2>
+    <p style="margin:0 0 20px;font-size:14px;color:#9aa3b2;">ProqrIQ quotations are valid for 30 days. This one is approaching its expiry.</p>
+    ${statusBadge(urgent ? `Expires in ${quote.expires_in_days} day${quote.expires_in_days !== 1 ? 's' : ''}` : `${quote.expires_in_days} days remaining`, urgent ? '#dc2626' : '#d97706')}
+    <table cellpadding="0" cellspacing="0" style="margin-top:20px;width:100%;">
+      ${metaRow('Quote ID', shortId)}
+      ${metaRow('Part', partName)}
+      ${metaRow('Expires in', `${quote.expires_in_days} day${quote.expires_in_days !== 1 ? 's' : ''}`)}
+    </table>
+    <p style="margin-top:16px;font-size:13px;color:#4a5568;">
+      If this quotation is still active, consider refreshing or submitting it before expiry.
+      Expired quotes can still be viewed but should be treated as indicative only.
+    </p>
+    ${ctaButton('View Quotation →', quoteLink(quote.id))}
+  `
+  await send(recipientEmail, `[ProqrIQ] Quotation ${shortId} expires in ${quote.expires_in_days} day${quote.expires_in_days !== 1 ? 's' : ''}`, base('Quotation Expiry Reminder', body))
+}
+
 // ── Batch failed (to submitter) ───────────────────────────────────────────────
 
 export async function sendBatchFailedEmail(

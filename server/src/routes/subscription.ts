@@ -19,6 +19,7 @@ import {
   verifyPaymentSignature,
   verifyOrderSignature,
 } from '../services/razorpay'
+import { sendOrgInviteEmail } from '../services/email'
 
 export const router = Router()
 
@@ -719,6 +720,13 @@ router.post('/organization/invite', requireAuth, requirePlan('organization'), as
       entity_id: memberId,
       details: JSON.stringify({ email, role, org_id: ownedOrg[0].id }),
     })
+
+    const [inviter] = await db.select({ full_name: users.full_name }).from(users).where(eq(users.id, userId)).limit(1)
+    sendOrgInviteEmail(email, {
+      orgName: ownedOrg[0].name,
+      inviterName: inviter?.full_name ?? 'Your admin',
+      role,
+    }).catch((e) => console.error('[email] org invite failed:', e))
 
     res.json({ success: true, data: { member_id: memberId } })
   } catch (err) {

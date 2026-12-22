@@ -12,6 +12,7 @@ import { avatarUpload, saveUploadedFile } from '../middleware/upload'
 import { db, users, auditLog, passkeyCredentials, passkeyChallenges, subscriptions } from '../db/index'
 import { eq, lt, and } from 'drizzle-orm'
 import { JWT_SECRET, RP_ID, RP_ORIGINS, RP_NAME, NODE_ENV } from '../config'
+import { sendWelcomeEmail } from '../services/email'
 
 const router = Router()
 
@@ -97,6 +98,8 @@ router.post('/register', async (req: Request, res: Response) => {
       details: JSON.stringify({ email, plan: needsPayment ? plan : 'free' }),
       created_at: now,
     })
+
+    sendWelcomeEmail(email, full_name).catch((e) => console.error('[email] welcome failed:', e))
 
     const token = issueToken({ id, email, role: 'engineer', full_name })
     setAuthCookie(res, token)
