@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Download, FileDown, Send, AlertTriangle, Loader2 } from 'lucide-react';
 import { api } from '../../../lib/api';
+import { exportQuoteToPDF } from '../../../services/pdfExport';
+import { useAuth } from '../../../hooks/useAuth';
+import { useSubscription } from '../../../hooks/useSubscription';
 import { useQuoteContext } from '../../../contexts/QuoteContext';
 import { Button } from '../../../components/ui/button';
 import { Card, CardContent, CardHeader } from '../../../components/ui/card';
@@ -34,8 +37,11 @@ const TIER_CONFIG: Record<number, { label: string; className: string }> = {
 export default function Step6() {
   const context = useQuoteContext();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const { plan } = useSubscription();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const [isExportingPdf, setIsExportingPdf] = useState(false);
 
   const da = context.drawingAnalysis;
   const pp = context.productionParams;
@@ -81,6 +87,24 @@ export default function Step6() {
     } finally {
       setIsExportingExcel(false);
     }
+  };
+
+  const handleExportPdf = async () => {
+    if (!context.quotationId || !estimate) return;
+    setIsExportingPdf(true);
+    try {
+      const quote = await api.quotes.get(context.quotationId);
+      exportQuoteToPDF(
+        quote,
+        da,
+        estimate.cost_lines,
+        estimate.cycle_time_steps,
+        estimate.material_breakdowns,
+        { email: user?.email, id: user?.id, plan },
+      );
+      toast.success('PDF downloaded');
+    } catch { toast.error('Failed to generate PDF') }
+    finally { setIsExportingPdf(false) }
   };
 
   const handleSubmit = async () => {
@@ -369,10 +393,11 @@ export default function Step6() {
       <div className="flex gap-3">
         <Button
           variant="outline"
-          onClick={() => toast.info('PDF export coming soon. Use Excel for now.')}
+          onClick={handleExportPdf}
+          disabled={isExportingPdf || !context.quotationId || !estimate}
           className="flex-1"
         >
-          <Download className="w-4 h-4 mr-2" />
+          {isExportingPdf ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Download className="w-4 h-4 mr-2" />}
           Export PDF
         </Button>
         <Button

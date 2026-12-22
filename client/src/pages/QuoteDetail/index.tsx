@@ -9,6 +9,7 @@ import {
   Clock, RefreshCw,
 } from 'lucide-react'
 import { api } from '../../lib/api'
+import { exportQuoteToPDF } from '../../services/pdfExport'
 import { useAuth } from '../../hooks/useAuth'
 import { useSubscription } from '../../hooks/useSubscription'
 import { useConfetti } from '../../hooks/useConfetti'
@@ -175,7 +176,7 @@ export default function QuoteDetail() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const { user } = useAuth()
-  const { canUse } = useSubscription()
+  const { canUse, plan } = useSubscription()
 
   const burstConfetti = useConfetti()
   const [activeTab, setActiveTab]           = useState(0)
@@ -185,6 +186,7 @@ export default function QuoteDetail() {
   const [isArchiving, setIsArchiving]       = useState(false)
   const [isRestoring, setIsRestoring]       = useState(false)
   const [isExporting, setIsExporting]       = useState(false)
+  const [isExportingPdf, setIsExportingPdf] = useState(false)
 
   const downloadAnchorRef = useRef<HTMLAnchorElement>(null)
 
@@ -291,6 +293,21 @@ export default function QuoteDetail() {
     try { await api.quotes.restore(id!); await invalidateAll(); toast.success('Restored') }
     catch { toast.error('Failed to restore') }
     finally { setIsRestoring(false) }
+  }
+
+  async function handleExportPdf() {
+    if (!id || !quotation) return
+    setIsExportingPdf(true)
+    try {
+      const [cls, cts, mbs] = await Promise.all([
+        api.costLines(id).list(),
+        api.cycleTime(id).list(),
+        api.materials(id).list(),
+      ])
+      exportQuoteToPDF(quotation, quotation.part, cls, cts, mbs, { email: user?.email, id: user?.id, plan })
+      toast.success('PDF downloaded')
+    } catch { toast.error('Failed to generate PDF') }
+    finally { setIsExportingPdf(false) }
   }
 
   async function handleExportExcel() {
@@ -419,7 +436,7 @@ export default function QuoteDetail() {
               Excel
             </Button>
           )}
-          <Button variant="ghost" size="sm" onClick={() => toast.info('PDF export coming soon')} iconLeft={<FileText className="h-4 w-4" />}>
+          <Button variant="ghost" size="sm" onClick={handleExportPdf} loading={isExportingPdf} iconLeft={!isExportingPdf ? <FileText className="h-4 w-4" /> : undefined}>
             PDF
           </Button>
         </div>
