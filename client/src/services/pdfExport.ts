@@ -423,8 +423,10 @@ export function exportBatchToPDF(
     cycleTimeSteps: any[]
     materialBreakdowns: any[]
   }>,
+  userInfo?: UserInfo,
 ) {
   const doc = new jsPDF()
+  applyFingerprint(doc, batchId, userInfo)
   const dateStamp = new Date().toISOString().slice(0, 10)
   const totalCost = items.reduce((s, r) => s + (r.quote?.overall_cost_eur ?? 0), 0)
   const avgConf = items.length > 0
@@ -493,19 +495,10 @@ export function exportBatchToPDF(
     renderPartPages(doc, r.quote, r.part, r.costLines, r.cycleTimeSteps, r.materialBreakdowns, i + 1, items.length)
   })
 
-  // ─── Footer on every page ─────────────────────────────────────────────────
-  const totalPages = (doc as any).internal.getNumberOfPages()
-  for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p)
-    doc.setFontSize(8)
-    doc.setTextColor(150, 150, 150)
-    doc.text(
-      `Page ${p} of ${totalPages}`,
-      doc.internal.pageSize.getWidth() / 2,
-      doc.internal.pageSize.getHeight() - 8,
-      { align: 'center' },
-    )
-    doc.text('ProqrIQ — Confidential Bulk Costing Report', 14, doc.internal.pageSize.getHeight() - 8)
+  addPageFooters(doc, batchId, userInfo)
+
+  if (userInfo?.plan === 'free' || !userInfo?.plan) {
+    addWatermark(doc, 'AI ESTIMATE — VERIFY BEFORE USE')
   }
 
   doc.save(`ProqrIQ_Batch_${batchId.slice(0, 8).toUpperCase()}_${dateStamp}.pdf`)

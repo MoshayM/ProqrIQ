@@ -279,7 +279,8 @@ function BatchDetail({ id }: { id: string }) {
   const [isExportingPdf,   setIsExportingPdf]   = useState(false)
   const [downloadingItemPdf,   setDownloadingItemPdf]   = useState<string | null>(null)
   const [downloadingItemExcel, setDownloadingItemExcel] = useState<string | null>(null)
-  const { canUse } = useSubscription()
+  const { canUse, plan } = useSubscription()
+  const { user } = useAuth()
 
   const { data: batch, isLoading, isError } = useQuery<CostingBatchWithItems>({
     queryKey: ['batch', id],
@@ -415,7 +416,7 @@ function BatchDetail({ id }: { id: string }) {
         const part = (quoteData as any).part ?? quoteData
         return { partName: item.part_name, quote: quoteData, part, costLines: cls, cycleTimeSteps: cts, materialBreakdowns: mbs }
       }))
-      exportBatchToPDF(id, batch.created_at, batch.completed_at, reports)
+      exportBatchToPDF(id, batch.created_at, batch.completed_at, reports, { email: user?.email, id: user?.id, plan })
       toast.success('Batch PDF downloaded')
     } catch { toast.error('Failed to generate PDF') }
     finally { setIsExportingPdf(false) }
@@ -432,7 +433,7 @@ function BatchDetail({ id }: { id: string }) {
         api.materials(item.quotation_id).list(),
       ])
       const part = (quoteData as any).part ?? quoteData
-      exportQuoteToPDF(quoteData, part, cls, cts, mbs)
+      exportQuoteToPDF(quoteData, part, cls, cts, mbs, { email: user?.email, id: user?.id, plan })
     } catch { toast.error('Failed to generate PDF') }
     finally { setDownloadingItemPdf(null) }
   }
