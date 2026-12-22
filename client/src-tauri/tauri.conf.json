@@ -12,6 +12,8 @@
   "app": {
     "windows": [
       {
+        "label": "main",
+        "url": "https://proqriq.vercel.app",
         "title": "ProqrIQ — Cost Engineering",
         "width": 1280,
         "height": 800,
