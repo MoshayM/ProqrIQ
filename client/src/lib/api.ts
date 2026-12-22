@@ -214,6 +214,12 @@ export const api = {
     paygRazorpay:       (qty: number)   => client.post('/subscription/payg/razorpay', { qty }).then(d) as
       Promise<{ order_id: string; amount: number; currency: string; key_id: string }>,
     paygRazorpayVerify: (body: unknown) => client.post('/subscription/payg/razorpay/verify', body).then(d),
+    invoices:           ()              => client.get('/subscription/invoices').then(d) as Promise<Array<{
+      id: string; amount_inr: number; currency: string; type: string; status: string
+      gateway: string; gateway_payment_id: string | null; plan: string
+      billing_cycle: string; period_start: string | null; period_end: string | null
+      notes: string | null; created_at: string
+    }>>,
   },
   organization: {
     get:          ()                => client.get('/organization').then(d),

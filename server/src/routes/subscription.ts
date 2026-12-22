@@ -10,8 +10,9 @@ import {
   organizations,
   organizationMembers,
   auditLog,
+  billingTransactions,
 } from '../db/schema'
-import { eq, and, isNull } from 'drizzle-orm'
+import { eq, and, isNull, desc } from 'drizzle-orm'
 import {
   getRazorpayClient,
   isRazorpayConfigured,
@@ -428,7 +429,40 @@ router.post('/subscription/razorpay/verify-order', requireAuth, async (req: Requ
       details:     JSON.stringify({ plan, billing, gateway: 'razorpay_order', razorpay_payment_id, razorpay_order_id }),
     })
 
+    const amount = ORDER_PRICES_PAISE[plan]?.[billing] ?? 0
+    await db.insert(billingTransactions).values({
+      user_id:            userId,
+      amount_inr:         amount,
+      currency:           'INR',
+      type:               'payment',
+      status:             'succeeded',
+      gateway:            'razorpay',
+      gateway_payment_id: razorpay_payment_id,
+      plan,
+      billing_cycle:      billing as 'monthly' | 'annual',
+      period_start:       now,
+      period_end:         periodEnd,
+      notes:              `Razorpay order ${razorpay_order_id}`,
+    })
+
     res.json({ success: true })
+  } catch (err) {
+    res.status(500).json({ success: false, error: (err as Error).message })
+  }
+})
+
+// ─── GET /api/subscription/invoices ──────────────────────────────────────────
+
+router.get('/subscription/invoices', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id
+    const rows = await db
+      .select()
+      .from(billingTransactions)
+      .where(eq(billingTransactions.user_id, userId))
+      .orderBy(desc(billingTransactions.created_at))
+      .limit(50)
+    res.json({ success: true, data: rows })
   } catch (err) {
     res.status(500).json({ success: false, error: (err as Error).message })
   }

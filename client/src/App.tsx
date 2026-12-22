@@ -33,6 +33,8 @@ import Privacy from './pages/Privacy'
 import Landing from './pages/Landing'
 import Checkout from './pages/Checkout'
 import AdminShield from './pages/AdminShield'
+import Protect from './pages/Protect'
+import ReportPreview from './pages/ReportPreview'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -110,6 +112,8 @@ function AppRoutes() {
       <Route path="/pricing"  element={<Pricing />} />
       <Route path="/terms"    element={<Terms />} />
       <Route path="/privacy"  element={<Privacy />} />
+      <Route path="/protect"  element={<Protect />} />
+      <Route path="/report-preview/:quoteId" element={<RequireAuth><ReportPreview /></RequireAuth>} />
 
       <Route path="/dashboard"     element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
       <Route path="/quotes"        element={<ProtectedLayout><AllQuotes /></ProtectedLayout>} />

@@ -246,7 +246,7 @@ const SECTIONS = [
         <div className="grid sm:grid-cols-2 gap-3">
           {[
             { label: 'Email', value: 'privacy@proqriq.com', note: '(active once domain is live)' },
-            { label: 'Website', value: 'ProqrIQ.com', note: '(coming soon)' },
+            { label: 'Website', value: 'proqriq.com', note: 'proqriq.com' },
             { label: 'In-app', value: 'Help Assistant', note: 'available in the sidebar' },
             { label: 'Admin', value: 'System Administrator', note: 'within your organisation' },
           ].map(({ label, value, note }) => (

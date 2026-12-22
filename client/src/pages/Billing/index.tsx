@@ -2,17 +2,20 @@ import React, { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   CreditCard, XCircle, Calendar, CheckCircle, IndianRupee, Zap,
-  Check, Lock, ArrowRight, Sparkles, Building2, Star, ShieldCheck,
+  Check, Lock, ArrowRight, Sparkles, Building2, Star, ShieldCheck, Download, FileText,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { useQuery } from '@tanstack/react-query'
 import { useSubscription } from '../../hooks/useSubscription'
 import { useAuth } from '../../contexts/AuthContext'
 import { Button } from '../../components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card'
 import { Modal } from '../../components/ui/modal'
 import { Skeleton } from '../../components/ui/skeleton'
+import { Badge } from '../../components/ui/badge'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import { api } from '../../lib/api'
+import { exportInvoiceToPDF } from '../../services/pdfExport'
 
 const BYPASS_ROLES = new Set(['admin', 'developer', 'owner'])
 
@@ -306,6 +309,13 @@ export default function Billing() {
   const { plan, status, daysUntilRenewal, usage, limits, payg_credits, isLoading, refetch } = useSubscription()
   const { user } = useAuth()
 
+  const { data: invoices = [], isLoading: invoicesLoading } = useQuery({
+    queryKey: ['invoices'],
+    queryFn: () => api.subscription.invoices(),
+    staleTime: 60_000,
+    retry: false,
+  })
+
   const [cancelModalOpen, setCancelModalOpen] = useState(false)
 
   if (BYPASS_ROLES.has(user?.role ?? '')) {
@@ -361,13 +371,40 @@ export default function Billing() {
   const [rzpPlan,         setRzpPlan]         = useState<'pro' | 'organization'>('pro')
   const [rzpBilling,      setRzpBilling]      = useState<'monthly' | 'annual'>('monthly')
   const [rzpLoading,      setRzpLoading]      = useState(false)
+  const [stripeLoading,   setStripeLoading]   = useState(false)
   const billingPaySucceeded = React.useRef(false)
+
+  // Handle Stripe redirect-back success/cancel
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('success') === '1') {
+      toast.success('Payment successful! Your plan has been activated.')
+      refetch()
+      window.history.replaceState({}, '', '/billing')
+    } else if (params.get('canceled') === '1') {
+      toast.info('Payment canceled.')
+      window.history.replaceState({}, '', '/billing')
+    }
+  }, [])
 
   async function handlePortal() {
     try {
       const data = await api.subscription.portal()
       if (data?.url) window.location.href = data.url
     } catch { /* not configured */ }
+  }
+
+  async function handleStripeCheckout() {
+    setStripeLoading(true)
+    try {
+      const data = await api.subscription.checkout({ plan: rzpPlan, billing: rzpBilling })
+      if (data?.url) window.location.href = data.url
+      else toast.error('Stripe not configured on this server')
+    } catch (err) {
+      toast.error((err as Error).message || 'Stripe checkout failed')
+    } finally {
+      setStripeLoading(false)
+    }
   }
 
   async function handleCancel() {
@@ -636,7 +673,7 @@ export default function Billing() {
             ))}
           </div>
           <p className="text-[11px] text-[#9aa3b2] text-center">
-            Available via Razorpay (UPI, cards, netbanking) · Stripe coming soon
+            Available via Razorpay (UPI, cards, netbanking) · Stripe (international cards)
           </p>
         </CardContent>
       </Card>
@@ -645,15 +682,59 @@ export default function Billing() {
       <Card>
         <CardHeader><CardTitle>Invoice History</CardTitle></CardHeader>
         <CardContent>
-          <div className="flex flex-col items-center justify-center py-10 gap-3 text-center">
-            <div className="w-10 h-10 rounded-xl bg-[#f1f3f7] flex items-center justify-center">
-              <CreditCard className="w-5 h-5 text-[#9aa3b2]" />
+          {invoicesLoading ? (
+            <div className="space-y-3">
+              {[1, 2, 3].map(i => <Skeleton key={i} className="h-12 w-full rounded-lg" />)}
             </div>
-            <p className="text-sm font-medium text-[#4a5568]">Invoice history requires active billing</p>
-            <p className="text-xs text-[#9aa3b2] max-w-xs">
-              Configure Stripe to view invoices. Upgrade to a paid plan to start generating invoices.
-            </p>
-          </div>
+          ) : invoices.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-10 gap-3 text-center">
+              <div className="w-10 h-10 rounded-xl bg-[#f1f3f7] flex items-center justify-center">
+                <FileText className="w-5 h-5 text-[#9aa3b2]" />
+              </div>
+              <p className="text-sm font-medium text-[#4a5568]">No invoices yet</p>
+              <p className="text-xs text-[#9aa3b2] max-w-xs">
+                Invoices appear here after each successful payment.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-[#f1f3f7]">
+              {invoices.map(tx => {
+                const amountInr = (tx.amount_inr / 100).toFixed(2)
+                const date = new Date(tx.created_at).toLocaleDateString('en-IN', { year: 'numeric', month: 'short', day: 'numeric' })
+                const planLabel = tx.plan.charAt(0).toUpperCase() + tx.plan.slice(1)
+                const cycleLabel = tx.billing_cycle === 'annual' ? 'Annual' : 'Monthly'
+                return (
+                  <div key={tx.id} className="flex items-center justify-between py-3 gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-8 h-8 rounded-lg bg-[#f1f3f7] flex items-center justify-center flex-shrink-0">
+                        <IndianRupee className="w-4 h-4 text-[#4a5568]" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-[#0f1729] truncate">
+                          {planLabel} Plan — {cycleLabel}
+                        </p>
+                        <p className="text-xs text-[#9aa3b2]">{date} · {tx.gateway}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 flex-shrink-0">
+                      <Badge variant={tx.status === 'succeeded' ? 'success' : tx.status === 'failed' ? 'danger' : 'default'}>
+                        {tx.status}
+                      </Badge>
+                      <span className="font-mono text-sm font-semibold text-[#0f1729]">₹{amountInr}</span>
+                      <Button
+                        variant="ghost" size="sm"
+                        onClick={() => exportInvoiceToPDF(tx, user?.email)}
+                        iconLeft={<Download className="w-3.5 h-3.5" />}
+                        className="text-[#9aa3b2] hover:text-[#4a5568]"
+                      >
+                        PDF
+                      </Button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -739,20 +820,31 @@ export default function Billing() {
             </div>
           </div>
 
-          <Button
-            variant="primary"
-            className="w-full"
-            onClick={handleRazorpayCheckout}
-            loading={rzpLoading}
-            iconLeft={<Zap className="w-4 h-4" />}
-          >
-            Continue to Razorpay · {rzpBilling === 'annual'
-              ? PLAN_CONFIGS[rzpPlan].priceAnnual
-              : PLAN_CONFIGS[rzpPlan].price}
-          </Button>
+          <div className="space-y-2">
+            <Button
+              variant="primary"
+              className="w-full"
+              onClick={handleRazorpayCheckout}
+              loading={rzpLoading}
+              iconLeft={<Zap className="w-4 h-4" />}
+            >
+              Pay with Razorpay (INR) · {rzpBilling === 'annual'
+                ? PLAN_CONFIGS[rzpPlan].priceAnnual
+                : PLAN_CONFIGS[rzpPlan].price}
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={handleStripeCheckout}
+              loading={stripeLoading}
+              iconLeft={<CreditCard className="w-4 h-4" />}
+            >
+              Pay with Stripe (USD / International)
+            </Button>
+          </div>
 
           <p className="text-[10px] text-center text-[#9aa3b2]">
-            Secured by Razorpay · Cancel anytime · Refunds within 5–7 business days
+            Razorpay: UPI, cards, netbanking (INR) · Stripe: international cards (USD) · Cancel anytime
           </p>
         </div>
       </Modal>

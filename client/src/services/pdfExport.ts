@@ -862,3 +862,93 @@ export function exportNegotiationToPDF(
   const safeName = supplierName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 30)
   doc.save(`ProqrIQ_Negotiation_${safeName}_${dateStamp}.pdf`)
 }
+
+// ─── Invoice / receipt PDF export ─────────────────────────────────────────────
+
+export function exportInvoiceToPDF(tx: {
+  id: string; amount_inr: number; currency: string; plan: string
+  billing_cycle: string; gateway: string; gateway_payment_id: string | null
+  period_start: string | null; period_end: string | null; created_at: string
+  status: string
+}, userEmail?: string): void {
+  const doc = new jsPDF()
+  const reportId = `INV-${tx.id.slice(0, 8).toUpperCase()}`
+  applyFingerprint(doc, reportId, { email: userEmail })
+
+  const dateStamp = new Date().toISOString().slice(0, 10)
+  const amountInr = (tx.amount_inr / 100).toFixed(2)
+  const fmtDate   = (s: string | null) => s ? new Date(s).toLocaleDateString('en-IN', { year: 'numeric', month: 'long', day: 'numeric' }) : '—'
+
+  // ─── Header ───────────────────────────────────────────────────────────────
+  doc.setFillColor(30, 45, 78)
+  doc.rect(0, 0, 210, 45, 'F')
+  doc.setTextColor(255, 255, 255)
+  doc.setFontSize(22)
+  doc.setFont('helvetica', 'bold')
+  doc.text('ProqrIQ', 14, 18)
+  doc.setFontSize(11)
+  doc.setFont('helvetica', 'normal')
+  doc.text('Payment Receipt', 14, 30)
+  doc.setFontSize(9)
+  doc.text(`Invoice: ${reportId}`, 130, 18)
+  doc.text(`Date: ${fmtDate(tx.created_at)}`, 130, 26)
+  doc.text(`Status: ${tx.status.toUpperCase()}`, 130, 34)
+
+  // ─── Billed to ────────────────────────────────────────────────────────────
+  doc.setTextColor(0, 0, 0)
+  doc.setFontSize(10)
+  doc.setFont('helvetica', 'bold')
+  doc.text('Billed to', 14, 58)
+  doc.setFont('helvetica', 'normal')
+  doc.text(userEmail ?? '—', 14, 65)
+
+  // ─── Issued by ────────────────────────────────────────────────────────────
+  doc.setFont('helvetica', 'bold')
+  doc.text('Issued by', 120, 58)
+  doc.setFont('helvetica', 'normal')
+  doc.text('ProqrIQ / Pepperl+Fuchs', 120, 65)
+  doc.text('proqriq.vercel.app', 120, 71)
+
+  // ─── Line item ────────────────────────────────────────────────────────────
+  autoTable(doc, {
+    startY: 82,
+    head: [['Description', 'Period', 'Amount']],
+    body: [[
+      `ProqrIQ ${tx.plan.charAt(0).toUpperCase() + tx.plan.slice(1)} Plan — ${tx.billing_cycle === 'annual' ? 'Annual' : 'Monthly'}`,
+      `${fmtDate(tx.period_start)} → ${fmtDate(tx.period_end)}`,
+      `₹${amountInr}`,
+    ]],
+    headStyles: { fillColor: [30, 45, 78], textColor: 255, fontSize: 9, fontStyle: 'bold' },
+    styles: { fontSize: 9, cellPadding: 4 },
+    columnStyles: { 2: { font: 'courier', halign: 'right', fontStyle: 'bold' } },
+    margin: { left: 14, right: 14 },
+  })
+
+  // ─── Total box ────────────────────────────────────────────────────────────
+  const finalY = (doc as any).lastAutoTable.finalY + 6
+  doc.setFillColor(240, 243, 250)
+  doc.rect(130, finalY, 66, 16, 'F')
+  doc.setFontSize(9)
+  doc.setFont('helvetica', 'bold')
+  doc.setTextColor(30, 45, 78)
+  doc.text('Total Paid', 134, finalY + 7)
+  doc.setFontSize(13)
+  doc.text(`₹${amountInr}`, 192, finalY + 10, { align: 'right' })
+
+  // ─── Payment details ──────────────────────────────────────────────────────
+  doc.setTextColor(0, 0, 0)
+  doc.setFontSize(8)
+  doc.setFont('helvetica', 'normal')
+  doc.text(`Payment Gateway: ${tx.gateway}`, 14, finalY + 10)
+  if (tx.gateway_payment_id) {
+    doc.text(`Transaction ID: ${tx.gateway_payment_id}`, 14, finalY + 16)
+  }
+
+  // ─── Footer note ──────────────────────────────────────────────────────────
+  doc.setFontSize(7.5)
+  doc.setTextColor(140, 140, 140)
+  doc.text('This is a system-generated receipt. For billing queries contact support@proqriq.com', 14, 270)
+  doc.text(`Generated: ${dateStamp} · Report ID: ${reportId}${userEmail ? ` · ${userEmail}` : ''}`, 14, 275)
+
+  doc.save(`ProqrIQ_Invoice_${reportId}_${dateStamp}.pdf`)
+}

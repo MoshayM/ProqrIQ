@@ -98,9 +98,10 @@ app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), asyn
           const now       = new Date().toISOString()
           const billing   = meta.billing ?? 'monthly'
           const periodEnd = new Date(Date.now() + (billing === 'annual' ? 365 : 30) * 86_400_000).toISOString()
+          const plan      = meta.plan ?? 'pro'
           const patch = {
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            plan: (meta.plan ?? 'pro') as any,
+            plan: plan as any,
             status: 'active' as const,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             billing_cycle: billing as any,
@@ -114,6 +115,26 @@ app.post('/api/webhooks/stripe', express.raw({ type: 'application/json' }), asyn
           } else {
             await db.insert(subscriptions).values({ user_id: userId, ...patch })
           }
+          // Record billing transaction
+          const { billingTransactions } = await import('./db/schema')
+          const amountUsd = data.amount_total as number ?? 0
+          await db.insert(billingTransactions).values({
+            user_id:            userId,
+            amount_inr:         0,
+            amount_usd:         amountUsd,
+            currency:           'USD',
+            type:               'payment',
+            status:             'succeeded',
+            gateway:            'stripe',
+            gateway_payment_id: data.payment_intent as string ?? null,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            plan:               plan as any,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            billing_cycle:      billing as any,
+            period_start:       now,
+            period_end:         periodEnd,
+            notes:              `Stripe session ${data.id}`,
+          })
         }
       }
     } else if (event.type === 'customer.subscription.updated') {
