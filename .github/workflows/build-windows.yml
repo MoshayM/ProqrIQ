@@ -37,25 +37,7 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
-      # ── 6. Generate Tauri icons from app logo ───────────────────────────────
-      # Requires a source image at client/public/icon-1024.png (1024x1024 PNG).
-      # If none exists the step is skipped and Tauri uses its default icons.
-      - name: Generate Tauri icons
-        working-directory: client
-        run: |
-          if (Test-Path "public/icon-1024.png") {
-            npx tauri icon public/icon-1024.png
-            Write-Host "Icons generated from public/icon-1024.png"
-          } elseif (Test-Path "public/logo.png") {
-            npx tauri icon public/logo.png
-            Write-Host "Icons generated from public/logo.png"
-          } else {
-            Write-Host "No source icon found — using Tauri default icons (replace icons/ before production)"
-          }
-        shell: pwsh
-        continue-on-error: true
-
-      # ── 7. Build Tauri NSIS installer ───────────────────────────────────────
+      # ── 6. Build Tauri NSIS installer ───────────────────────────────────────
       # The app loads https://proqriq.vercel.app — no frontend build needed.
       # NSIS user-install: no administrator rights required.
       - name: Build Tauri Windows installer
