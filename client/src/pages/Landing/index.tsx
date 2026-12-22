@@ -966,8 +966,8 @@ export default function Landing() {
             Works on every device
           </h2>
           <p className="text-[#6b7280] max-w-xl mx-auto text-[16px]">
-            Install ProqrIQ as a native-feeling app on any device — no app store required.
-            Full offline support, fast launches, and home-screen shortcuts.
+            Download a native app for Android, iPhone, or Windows — or install as a PWA in seconds.
+            No App Store required.
           </p>
         </motion.div>
 
@@ -1035,21 +1035,35 @@ export default function Landing() {
             </div>
             <div className="flex items-start justify-between mb-2">
               <h3 className="text-[15px] font-bold text-[#0f1729]">Android</h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#dcfce7] text-[#16a34a]">Chrome</span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#dcfce7] text-[#16a34a]">APK + PWA</span>
             </div>
-            <p className="text-[13px] text-[#6b7280] leading-relaxed mb-5">
-              Open the app in Chrome on Android. You'll see an "Add to Home screen" banner automatically,
-              or tap the menu and select "Add to Home screen".
+            <p className="text-[13px] text-[#6b7280] leading-relaxed mb-4">
+              Download the native APK for a true standalone app, or add to home screen as a PWA — both options are available.
             </p>
-            <div className="space-y-2 text-[12px] text-[#374151]">
+
+            {/* Primary: native APK */}
+            <a
+              href="https://github.com/MoshayM/ProqrIQ/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 w-full py-2.5 px-4 mb-3
+                         bg-[#16a34a] hover:bg-[#15803d] text-white font-semibold rounded-xl
+                         text-[13px] transition-colors shadow-sm"
+            >
+              <Download className="w-4 h-4" />
+              Download APK (Android 8+)
+            </a>
+
+            {/* Secondary: PWA steps */}
+            <p className="text-[11px] font-semibold text-[#9aa3b2] uppercase tracking-wide mb-2">Or install as PWA</p>
+            <div className="space-y-1.5 text-[12px] text-[#374151]">
               {[
                 'Open ProqrIQ in Chrome on Android',
                 'Tap the ⋮ menu → "Add to Home screen"',
-                'Tap "Add" — it installs instantly',
-                'Launch from your home screen like any app',
+                'Tap "Add" — installs instantly',
               ].map((step, i) => (
-                <div key={i} className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-[#16a34a] text-white text-[10px] font-bold
+                <div key={i} className="flex items-start gap-2">
+                  <span className="w-4 h-4 rounded-full bg-[#16a34a]/20 text-[#16a34a] text-[9px] font-bold
                                    flex items-center justify-center flex-shrink-0 mt-0.5">{i + 1}</span>
                   {step}
                 </div>
@@ -1073,21 +1087,35 @@ export default function Landing() {
             </div>
             <div className="flex items-start justify-between mb-2">
               <h3 className="text-[15px] font-bold text-[#0f1729]">iPhone & iPad</h3>
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#dbeafe] text-[#1d4ed8]">Safari</span>
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#dbeafe] text-[#1d4ed8]">IPA + PWA</span>
             </div>
-            <p className="text-[13px] text-[#6b7280] leading-relaxed mb-5">
-              Open ProqrIQ in Safari on your iPhone or iPad. Use the Share menu to add it to
-              your home screen — it runs fullscreen just like a native app.
+            <p className="text-[13px] text-[#6b7280] leading-relaxed mb-4">
+              Download the native IPA for sideloading, or add to home screen from Safari — no App Store needed.
             </p>
-            <div className="space-y-2 text-[12px] text-[#374151]">
+
+            {/* Primary: native IPA */}
+            <a
+              href="https://github.com/MoshayM/ProqrIQ/releases/latest"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center justify-center gap-2 w-full py-2.5 px-4 mb-3
+                         bg-[#2d6ac8] hover:bg-[#1e56b0] text-white font-semibold rounded-xl
+                         text-[13px] transition-colors shadow-sm"
+            >
+              <Download className="w-4 h-4" />
+              Download IPA (sideload)
+            </a>
+
+            {/* Secondary: PWA steps */}
+            <p className="text-[11px] font-semibold text-[#9aa3b2] uppercase tracking-wide mb-2">Or add to home screen (Safari)</p>
+            <div className="space-y-1.5 text-[12px] text-[#374151]">
               {[
                 'Open ProqrIQ in Safari (not Chrome)',
-                'Tap the Share icon (□ with arrow) at the bottom',
-                'Scroll down and tap "Add to Home Screen"',
-                'Tap "Add" — ProqrIQ is now on your home screen',
+                'Tap the Share icon □↑ at the bottom',
+                'Tap "Add to Home Screen" → Add',
               ].map((step, i) => (
-                <div key={i} className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-[#2d6ac8] text-white text-[10px] font-bold
+                <div key={i} className="flex items-start gap-2">
+                  <span className="w-4 h-4 rounded-full bg-[#2d6ac8]/20 text-[#2d6ac8] text-[9px] font-bold
                                    flex items-center justify-center flex-shrink-0 mt-0.5">{i + 1}</span>
                   {step}
                 </div>
@@ -1097,7 +1125,7 @@ export default function Landing() {
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="mt-4 flex items-center gap-2.5 bg-[#eff6ff] border border-[#bfdbfe]
+                className="mt-3 flex items-center gap-2.5 bg-[#eff6ff] border border-[#bfdbfe]
                            rounded-xl px-4 py-3"
               >
                 <Share2 className="w-4 h-4 text-[#2d6ac8] flex-shrink-0" />
