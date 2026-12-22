@@ -47,9 +47,10 @@ jobs:
       - name: Capacitor sync Android
         working-directory: client
         run: |
-          CAP="$(npm root)/.bin/cap"
-          echo "Cap binary: $CAP"
-          node "$CAP" sync android
+          echo "pwd: $(pwd)"
+          echo "cap exists: $(ls -la ../node_modules/.bin/cap 2>&1)"
+          echo "cap cli exists: $(ls -la ../node_modules/@capacitor/cli/bin/cap 2>&1)"
+          node ../node_modules/@capacitor/cli/bin/cap sync android
 
       # ── 7. Set version from package.json ───────────────────────────────────
       - name: Set version code
