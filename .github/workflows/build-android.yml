@@ -43,14 +43,18 @@ jobs:
           echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" 2>/dev/null || true
           echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --update 2>/dev/null || true
 
-      # ── 7. Capacitor sync (copies web assets into existing android/ project) ─
-      - name: Capacitor sync Android
+      # ── 7. Debug: test working-directory ────────────────────────────────────
+      - name: Debug working-directory test
         working-directory: client
+        run: echo "SUCCESS - working-directory client works, pwd=$(pwd)"
+
+      # ── 8. Capacitor sync (copies web assets into existing android/ project) ─
+      - name: Capacitor sync Android
         run: |
-          echo "pwd: $(pwd)"
-          echo "cap exists: $(ls -la ../node_modules/.bin/cap 2>&1)"
-          echo "cap cli exists: $(ls -la ../node_modules/@capacitor/cli/bin/cap 2>&1)"
-          node ../node_modules/@capacitor/cli/bin/cap sync android
+          cd client
+          echo "=== pwd: $(pwd) ==="
+          echo "=== node_modules/.bin/cap: $(ls -la node_modules/.bin/cap 2>&1) ==="
+          node node_modules/@capacitor/cli/bin/cap sync android
 
       # ── 7. Set version from package.json ───────────────────────────────────
       - name: Set version code
