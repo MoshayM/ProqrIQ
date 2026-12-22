@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { motion } from 'framer-motion'
 import {
   Eye, EyeOff, Mail, Lock, Fingerprint, Sparkles,
-  CheckCircle2, ArrowRight, ChevronRight, Zap
+  CheckCircle2, ArrowRight, ChevronRight, Zap, Monitor, Smartphone, Download,
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { api } from '../../lib/api'
@@ -61,9 +61,42 @@ const STATS = [
   { value: '80%', label: 'Time Saved' },
 ]
 
+function useInstallBanner() {
+  return React.useMemo(() => {
+    if (typeof window === 'undefined') return null
+    const ua = navigator.userAgent
+    if (/android/i.test(ua)) return {
+      icon: 'mobile' as const,
+      title: 'Install Android App',
+      subtitle: 'Native APK · Full offline experience',
+      href: 'https://github.com/MoshayM/ProqrIQ/releases/latest',
+      label: 'Download APK',
+      external: true,
+    }
+    if (/iphone|ipad|ipod/i.test(ua)) return {
+      icon: 'mobile' as const,
+      title: 'Add to Home Screen',
+      subtitle: 'Open in Safari → Share → Add to Home Screen',
+      href: '/download',
+      label: 'See how',
+      external: false,
+    }
+    if (/windows/i.test(ua)) return {
+      icon: 'desktop' as const,
+      title: 'Install Desktop App',
+      subtitle: 'Native .exe · Works offline',
+      href: 'https://github.com/MoshayM/ProqrIQ/releases/latest',
+      label: 'Download .exe',
+      external: true,
+    }
+    return null
+  }, [])
+}
+
 export default function Login() {
   const { loginWithToken, isAuthenticated } = useAuth()
   const navigate = useNavigate()
+  const installBanner = useInstallBanner()
 
   const [submitError,   setSubmitError]   = useState<string | null>(null)
   const [showPassword,  setShowPassword]  = useState(false)
@@ -555,6 +588,42 @@ export default function Login() {
                   <Link to="/privacy" className="underline hover:text-[#9aa3b2] transition-colors">Privacy Policy</Link>
                 </p>
               </div>
+
+              {/* ── Install App Banner — platform-aware ─────────────────── */}
+              {installBanner && (
+                <motion.a
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.65, duration: 0.5 }}
+                  href={installBanner.href}
+                  target={installBanner.external ? '_blank' : undefined}
+                  rel={installBanner.external ? 'noopener noreferrer' : undefined}
+                  className="mt-5 flex items-center gap-3 p-3.5 rounded-xl border border-[#e5e8ef]
+                             bg-[#f7f9fc] hover:bg-white hover:border-[#c2c8d6] hover:shadow-sm
+                             transition-all duration-200 group cursor-pointer no-underline"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-[#1e2d4e] flex items-center justify-center flex-shrink-0
+                                  shadow-sm shadow-[#1e2d4e]/20">
+                    {installBanner.icon === 'mobile'
+                      ? <Smartphone className="w-4 h-4 text-white" />
+                      : <Monitor className="w-4 h-4 text-white" />}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[12px] font-semibold text-[#0f1729] leading-tight">
+                      {installBanner.title}
+                    </p>
+                    <p className="text-[10px] text-[#9aa3b2] mt-0.5 leading-tight">
+                      {installBanner.subtitle}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px] font-semibold text-[#1e2d4e]
+                                  opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5
+                                  transition-all flex-shrink-0">
+                    <Download className="w-3 h-3" />
+                    {installBanner.label}
+                  </div>
+                </motion.a>
+              )}
             </motion.div>
           )}
         </div>
