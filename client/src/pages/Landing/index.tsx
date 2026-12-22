@@ -1007,8 +1007,8 @@ export default function Landing() {
                            bg-[#1e2d4e] text-white font-semibold rounded-xl text-[13px]
                            hover:bg-[#2d3e5c] transition-colors shadow-md shadow-[#1e2d4e]/20"
               >
-                <Download className="w-4 h-4" />
-                Install ProqrIQ now
+                <Download className="w-4 h-4 flex-shrink-0" />
+                <span className="whitespace-nowrap">Install ProqrIQ now</span>
               </button>
             )}
             {installed && (
@@ -1058,8 +1058,8 @@ export default function Landing() {
                          bg-[#1e2d4e] hover:bg-[#2d3e5c] text-white font-semibold rounded-xl
                          text-[13px] transition-colors shadow-md shadow-[#1e2d4e]/20"
             >
-              <Download className="w-4 h-4" />
-              Download APK for Android
+              <Download className="w-4 h-4 flex-shrink-0" />
+              <span className="whitespace-nowrap">Download Android APK</span>
             </a>
           </motion.div>
 
@@ -1102,8 +1102,8 @@ export default function Landing() {
                          bg-[#1e2d4e] hover:bg-[#2d3e5c] text-white font-semibold rounded-xl
                          text-[13px] transition-colors shadow-md shadow-[#1e2d4e]/20"
             >
-              <Download className="w-4 h-4" />
-              Download IPA for iPhone & iPad
+              <Download className="w-4 h-4 flex-shrink-0" />
+              <span className="whitespace-nowrap">Download iOS IPA</span>
             </a>
           </motion.div>
         </div>
