@@ -46,7 +46,19 @@ jobs:
       # ── 7. Capacitor sync (copies web assets into existing android/ project) ─
       - name: Capacitor sync Android
         working-directory: client
-        run: npx cap sync android
+        run: |
+          echo "=== Cap CLI version ==="
+          npx cap --version 2>&1 || echo "WARN: cap --version failed"
+          echo "=== Working directory ==="
+          pwd && ls -la
+          echo "=== dist/ contents ==="
+          ls -la dist/ 2>/dev/null | head -10 || echo "WARN: no dist/ directory"
+          echo "=== android/ contents ==="
+          ls -la android/ 2>/dev/null | head -10 || echo "WARN: no android/ directory"
+          echo "=== Cap config file ==="
+          ls -la capacitor.config.* 2>/dev/null || echo "WARN: no capacitor config"
+          echo "=== Running cap sync ==="
+          npx cap sync android 2>&1
 
       # ── 7. Set version from package.json ───────────────────────────────────
       - name: Set version code
