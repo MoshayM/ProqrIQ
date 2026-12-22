@@ -37,7 +37,13 @@ jobs:
       - name: Build web app
         run: npm run build --workspace=client
 
-      # ── 6. Capacitor sync (copies web assets into existing android/ project) ─
+      # ── 6. Ensure Android SDK 35 is available ───────────────────────────────
+      - name: Install Android SDK 35
+        run: |
+          echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" 2>/dev/null || true
+          echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --update 2>/dev/null || true
+
+      # ── 7. Capacitor sync (copies web assets into existing android/ project) ─
       - name: Capacitor sync Android
         working-directory: client
         run: npx cap sync android
