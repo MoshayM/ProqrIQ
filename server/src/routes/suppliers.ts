@@ -24,7 +24,115 @@ import { geocodeSupplier } from '../services/geocoding'
 
 const router = Router()
 
-// All routes require authentication + pro plan
+// ─── Public portal routes — no auth (placed BEFORE the global auth middleware) ─
+// GET /suppliers/portal/:token — public: get portal context
+router.get('/portal/:token', async (req: Request, res: Response) => {
+  try {
+    const { token } = req.params
+    const [sq] = await db.select({
+      id:           supplierQuotes.id,
+      quotation_id: supplierQuotes.quotation_id,
+      status:       supplierQuotes.status,
+      expires_at:   (supplierQuotes as any).portal_expires_at,
+      submitted_at: (supplierQuotes as any).portal_submitted_at,
+      supplier_id:  supplierQuotes.supplier_id,
+    }).from(supplierQuotes).where(eq((supplierQuotes as any).portal_token, token))
+
+    if (!sq) return res.status(404).json({ success: false, error: 'Portal link not found or expired' })
+    if (sq.expires_at && new Date(sq.expires_at) < new Date()) {
+      return res.status(410).json({ success: false, error: 'Portal link has expired' })
+    }
+
+    const lines = await db.select().from(costLines).where(eq(costLines.quotation_id, sq.quotation_id))
+    const [quote] = await db.select().from(quotations).where(eq(quotations.id, sq.quotation_id))
+    const { parts } = await import('../db/schema')
+    const part = quote?.part_id
+      ? await db.select().from(parts).where(eq(parts.id, quote.part_id)).then((r: any[]) => r[0] ?? null)
+      : null
+    const [supplier] = await db.select({ name: suppliers.name, country_code: suppliers.country_code })
+      .from(suppliers).where(eq(suppliers.id, sq.supplier_id))
+
+    const categories = ['material', 'manufacturing', 'special_direct', 'overheads'] as const
+    const categoryTotals = categories.map(cat => ({
+      category: cat,
+      our_total_eur: lines.filter(l => l.category === cat).reduce((s, l) => s + (l.cost_eur ?? 0), 0),
+    }))
+
+    return res.json({
+      success: true,
+      data: {
+        supplier_quote_id: sq.id,
+        already_submitted: !!sq.submitted_at,
+        expires_at: sq.expires_at,
+        part_name:  part?.part_name ?? 'Part',
+        part_number: part?.part_number ?? null,
+        commodity_type: part?.commodity_type ?? null,
+        supplier_name: supplier?.name ?? 'Your company',
+        categories: categoryTotals,
+      },
+    })
+  } catch (err) {
+    return res.status(500).json({ success: false, error: (err as Error).message })
+  }
+})
+
+// POST /suppliers/portal/:token/submit — public: supplier submits their prices
+router.post('/portal/:token/submit', async (req: Request, res: Response) => {
+  try {
+    const { token } = req.params
+    const { lines, notes, currency = 'EUR', exchange_rate_to_eur = 1 } = req.body
+
+    const [sq] = await db.select().from(supplierQuotes).where(eq((supplierQuotes as any).portal_token, token))
+    if (!sq) return res.status(404).json({ success: false, error: 'Portal link not found' })
+    if ((sq as any).portal_expires_at && new Date((sq as any).portal_expires_at) < new Date()) {
+      return res.status(410).json({ success: false, error: 'Portal link has expired' })
+    }
+    if ((sq as any).portal_submitted_at) {
+      return res.status(409).json({ success: false, error: 'Already submitted' })
+    }
+
+    if (!Array.isArray(lines) || lines.length === 0) {
+      return res.status(422).json({ success: false, error: 'lines array required' })
+    }
+
+    const totalEur = lines.reduce((s: number, l: any) => s + (Number(l.value_eur) || 0), 0)
+    const now = new Date().toISOString()
+
+    await db.update(supplierQuotes).set({
+      status:        'received',
+      total_price_eur: totalEur,
+      currency,
+      exchange_rate_to_eur,
+      notes:         notes ?? null,
+      portal_submitted_at: now,
+      updated_at:    now,
+    } as any).where(eq(supplierQuotes.id, sq.id))
+
+    for (const line of lines) {
+      await db.insert(supplierQuoteLines).values({
+        supplier_quote_id: sq.id,
+        category:  line.category,
+        label:     line.label ?? line.category,
+        value_eur: Number(line.value_eur) || 0,
+        source_tier: 4,
+      })
+    }
+
+    await db.insert(auditLog).values({
+      user_id:     'supplier_portal',
+      action:      'supplier_portal_submitted',
+      entity_type: 'supplier_quote',
+      entity_id:   sq.id,
+      details:     JSON.stringify({ total_eur: totalEur }),
+    })
+
+    return res.json({ success: true, data: { message: 'Quote submitted successfully', total_eur: totalEur } })
+  } catch (err) {
+    return res.status(500).json({ success: false, error: (err as Error).message })
+  }
+})
+
+// All remaining routes require authentication + pro plan
 router.use(requireAuth, requirePlan('pro'))
 
 // ─── Roles ────────────────────────────────────────────────────────────────────
@@ -1252,114 +1360,6 @@ router.post('/portal/create', requireAuth, requireRole(WRITE_ROLES), async (req:
 
     const portalUrl = `${process.env.APP_URL ?? 'https://proqriq.vercel.app'}/supplier-portal/${token}`
     return res.json({ success: true, data: { portal_url: portalUrl, expires_at: expiresAt } })
-  } catch (err) {
-    return res.status(500).json({ success: false, error: (err as Error).message })
-  }
-})
-
-// GET /suppliers/portal/:token — public: get portal context (no auth)
-router.get('/portal/:token', async (req: Request, res: Response) => {
-  try {
-    const { token } = req.params
-    const [sq] = await db.select({
-      id:           supplierQuotes.id,
-      quotation_id: supplierQuotes.quotation_id,
-      status:       supplierQuotes.status,
-      expires_at:   (supplierQuotes as any).portal_expires_at,
-      submitted_at: (supplierQuotes as any).portal_submitted_at,
-      supplier_id:  supplierQuotes.supplier_id,
-    }).from(supplierQuotes).where(eq((supplierQuotes as any).portal_token, token))
-
-    if (!sq) return res.status(404).json({ success: false, error: 'Portal link not found or expired' })
-    if (sq.expires_at && new Date(sq.expires_at) < new Date()) {
-      return res.status(410).json({ success: false, error: 'Portal link has expired' })
-    }
-
-    // Return the quote's cost categories for the supplier to price against
-    const lines = await db.select().from(costLines).where(eq(costLines.quotation_id, sq.quotation_id))
-    const [quote] = await db.select().from(quotations).where(eq(quotations.id, sq.quotation_id))
-    const part = quote?.part_id
-      ? await db.select().from(require('../db/schema').parts).where(eq(require('../db/schema').parts.id, quote.part_id)).then((r: any[]) => r[0] ?? null)
-      : null
-    const [supplier] = await db.select({ name: suppliers.name, country_code: suppliers.country_code })
-      .from(suppliers).where(eq(suppliers.id, sq.supplier_id))
-
-    const categories = ['material', 'manufacturing', 'special_direct', 'overheads'] as const
-    const categoryTotals = categories.map(cat => ({
-      category: cat,
-      our_total_eur: lines.filter(l => l.category === cat).reduce((s, l) => s + (l.cost_eur ?? 0), 0),
-    }))
-
-    return res.json({
-      success: true,
-      data: {
-        supplier_quote_id: sq.id,
-        already_submitted: !!sq.submitted_at,
-        expires_at: sq.expires_at,
-        part_name:  part?.part_name ?? 'Part',
-        part_number: part?.part_number ?? null,
-        commodity_type: part?.commodity_type ?? null,
-        supplier_name: supplier?.name ?? 'Your company',
-        categories: categoryTotals,
-      },
-    })
-  } catch (err) {
-    return res.status(500).json({ success: false, error: (err as Error).message })
-  }
-})
-
-// POST /suppliers/portal/:token/submit — public: supplier submits their prices
-router.post('/portal/:token/submit', async (req: Request, res: Response) => {
-  try {
-    const { token } = req.params
-    const { lines, notes, currency = 'EUR', exchange_rate_to_eur = 1 } = req.body
-
-    const [sq] = await db.select().from(supplierQuotes).where(eq((supplierQuotes as any).portal_token, token))
-    if (!sq) return res.status(404).json({ success: false, error: 'Portal link not found' })
-    if ((sq as any).portal_expires_at && new Date((sq as any).portal_expires_at) < new Date()) {
-      return res.status(410).json({ success: false, error: 'Portal link has expired' })
-    }
-    if ((sq as any).portal_submitted_at) {
-      return res.status(409).json({ success: false, error: 'Already submitted' })
-    }
-
-    if (!Array.isArray(lines) || lines.length === 0) {
-      return res.status(422).json({ success: false, error: 'lines array required' })
-    }
-
-    const totalEur = lines.reduce((s: number, l: any) => s + (Number(l.value_eur) || 0), 0)
-    const now = new Date().toISOString()
-
-    await db.update(supplierQuotes).set({
-      status:        'received',
-      total_price_eur: totalEur,
-      currency,
-      exchange_rate_to_eur,
-      notes:         notes ?? null,
-      portal_submitted_at: now,
-      updated_at:    now,
-    } as any).where(eq(supplierQuotes.id, sq.id))
-
-    // Insert supplier quote lines
-    for (const line of lines) {
-      await db.insert(supplierQuoteLines).values({
-        supplier_quote_id: sq.id,
-        category:  line.category,
-        label:     line.label ?? line.category,
-        value_eur: Number(line.value_eur) || 0,
-        source_tier: 4,
-      })
-    }
-
-    await db.insert(auditLog).values({
-      user_id:     'supplier_portal',
-      action:      'supplier_portal_submitted',
-      entity_type: 'supplier_quote',
-      entity_id:   sq.id,
-      details:     JSON.stringify({ total_eur: totalEur }),
-    })
-
-    return res.json({ success: true, data: { message: 'Quote submitted successfully', total_eur: totalEur } })
   } catch (err) {
     return res.status(500).json({ success: false, error: (err as Error).message })
   }
