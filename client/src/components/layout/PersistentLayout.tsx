@@ -28,6 +28,7 @@ import {
   TrendingUp,
   ExternalLink,
   ShieldCheck,
+  BarChart3,
 } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../../lib/api'
@@ -55,6 +56,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/ai-control',    label: 'AI Control',     icon: Brain,        roles: ['admin', 'developer'] },
   { to: '/device-preview',label: 'Device Preview', icon: Monitor,      roles: ['admin', 'developer'] },
   { to: '/admin-shield',  label: 'App Shield',     icon: ShieldCheck,  roles: ['admin', 'developer', 'owner'] },
+  { to: '/admin-analytics', label: 'Analytics',   icon: BarChart3,    roles: ['admin', 'developer', 'owner'] },
 ]
 
 const sidebarVariants = {

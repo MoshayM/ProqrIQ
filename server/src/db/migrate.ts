@@ -346,4 +346,9 @@ export async function runMigrations(client: Client): Promise<void> {
   await exec(client, `CREATE INDEX IF NOT EXISTS idx_billing_tx_user ON billing_transactions(user_id)`)
   await exec(client, `CREATE INDEX IF NOT EXISTS idx_billing_tx_status ON billing_transactions(status)`)
   await exec(client, `CREATE INDEX IF NOT EXISTS idx_plan_configs_plan ON plan_configs(plan)`)
+
+  // quotations — share link columns
+  await exec(client, `ALTER TABLE quotations ADD COLUMN share_token TEXT`)
+  await exec(client, `ALTER TABLE quotations ADD COLUMN share_token_expires_at TEXT`)
+  await exec(client, `CREATE UNIQUE INDEX IF NOT EXISTS idx_quotations_share_token ON quotations(share_token)`)
 }

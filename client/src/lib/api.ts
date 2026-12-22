@@ -233,6 +233,21 @@ export const api = {
     chat: (body: { message: string; history: Array<{ role: 'user' | 'assistant'; content: string }> }) =>
       client.post('/help/chat', body).then(d) as Promise<{ reply: string }>,
   },
+  share: {
+    create: (quoteId: string) =>
+      client.post(`/share/${quoteId}/create`).then(d) as Promise<{ token: string; expires_at: string }>,
+    revoke: (quoteId: string) =>
+      client.delete(`/share/${quoteId}/revoke`).then(d) as Promise<void>,
+    view: (token: string) =>
+      client.get(`/share/view/${token}`).then(d) as Promise<{
+        quote: Record<string, unknown>
+        part: Record<string, unknown> | null
+        cost_lines: unknown[]
+        cycle_time_steps: unknown[]
+        material_breakdowns: unknown[]
+        created_by_name: string | null
+      }>,
+  },
   shield: {
     stats:      ()                  => client.get('/admin/shield/stats').then(d) as Promise<{
       total_violations: number

@@ -146,6 +146,10 @@ export const quotations = sqliteTable('quotations', {
   ceo_notes:               text('ceo_notes'),
   approved_at:             text('approved_at'),
 
+  // Share link
+  share_token:             text('share_token'),
+  share_token_expires_at:  text('share_token_expires_at'),
+
   created_by:              text('created_by').references(() => users.id),
   created_at:              text('created_at').$defaultFn(() => new Date().toISOString()),
   updated_at:              text('updated_at').$defaultFn(() => new Date().toISOString()),

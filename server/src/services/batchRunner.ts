@@ -2,6 +2,8 @@ import { eq, and, sql } from 'drizzle-orm'
 import { db, costingBatches, batchItems, parts, quotations } from '../db/index'
 import { analyseDrawing, costOnePart, persistQuoteFromResult } from './ai'
 import { notifyUsers, getUsersByRole } from './notifications'
+import { sendBatchCompleteEmail } from './email'
+import { users } from '../db/index'
 import { BULK_CONCURRENCY } from '../config'
 
 import type { CostInput } from '../../../shared/types/ai'
@@ -384,6 +386,19 @@ export async function runBatch(batchId: string): Promise<void> {
         `Completed: ${completed}, Failed: ${failed}, Needs Clarification: ${clarification} / Total: ${allItems}`,
         { related_batch_id: batchId },
       )
+
+      // Email the batch creator
+      const [creator] = await db.select({ email: users.email })
+        .from(users).where(eq(users.id, finalBatch.created_by))
+      if (creator?.email) {
+        sendBatchCompleteEmail(creator.email, {
+          id: batchId,
+          name: finalBatch.name,
+          total_items: allItems,
+          completed_items: completed,
+          failed_items: failed,
+        }).catch(e => console.error('[email] batch complete notify failed:', e))
+      }
     }
   } finally {
     running.delete(batchId)

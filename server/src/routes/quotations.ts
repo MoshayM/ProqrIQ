@@ -20,6 +20,11 @@ import { eq, isNull, and, desc, ne, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { validate } from '../middleware/validate'
 import { exportQuoteToExcel } from '../services/excelExport'
+import {
+  sendQuoteSubmittedEmail,
+  sendQuoteApprovedEmail,
+  sendQuoteRejectedEmail,
+} from '../services/email'
 
 const router = Router()
 
@@ -376,13 +381,29 @@ router.post('/:id/submit', requireAuth, requireRole(['engineer', 'admin', 'devel
       updated_at: now,
     }).where(eq(quotations.id, req.params.id))
 
-    // Notify admin + ceo
+    // Notify admin + ceo (in-app)
     await notifyRoles(['admin', 'ceo'], {
       type: 'quote_submitted',
       title: 'Quotation Submitted for Approval',
       message: `Quotation ${req.params.id} has been submitted for approval.`,
       related_quote_id: req.params.id,
     })
+
+    // Email admin + ceo
+    const ceoAdminUsers = await db.select({ email: users.email })
+      .from(users).where(inArray(users.role, ['admin', 'ceo'] as any))
+    const ceoEmails = ceoAdminUsers.map(u => u.email).filter(Boolean) as string[]
+    let partName: string | null = null
+    if (quote.part_id) {
+      const [part] = await db.select({ part_name: parts.part_name }).from(parts).where(eq(parts.id, quote.part_id))
+      partName = part?.part_name ?? null
+    }
+    sendQuoteSubmittedEmail(ceoEmails, {
+      id: quote.id,
+      part_name: partName,
+      created_by_name: user.full_name ?? user.email,
+      quote_type: quote.quote_type,
+    }).catch(e => console.error('[email] submit notify failed:', e))
 
     const [updated] = await db.select().from(quotations).where(eq(quotations.id, req.params.id))
     return res.json({ success: true, data: updated })
@@ -449,7 +470,7 @@ router.post('/:id/approve', requireAuth, requireRole(['ceo', 'admin', 'developer
       created_at: now,
     })
 
-    // Notify creator
+    // Notify creator (in-app)
     if (quote.created_by) {
       await notifyUser(quote.created_by, {
         type: 'quote_approved',
@@ -457,6 +478,18 @@ router.post('/:id/approve', requireAuth, requireRole(['ceo', 'admin', 'developer
         message: `Your quotation ${req.params.id} has been approved.`,
         related_quote_id: req.params.id,
       })
+      // Email creator
+      const [creator] = await db.select({ email: users.email, part_name: parts.part_name })
+        .from(users)
+        .leftJoin(parts, eq(parts.id, quote.part_id ?? ''))
+        .where(eq(users.id, quote.created_by))
+      if (creator?.email) {
+        sendQuoteApprovedEmail(creator.email, {
+          id: quote.id,
+          part_name: creator.part_name ?? null,
+          ceo_notes: notes,
+        }).catch(e => console.error('[email] approve notify failed:', e))
+      }
     }
 
     const [updated] = await db.select().from(quotations).where(eq(quotations.id, req.params.id))
@@ -504,7 +537,7 @@ router.post('/:id/reject', requireAuth, requireRole(['ceo', 'admin', 'developer'
       created_at: now,
     })
 
-    // Notify creator
+    // Notify creator (in-app)
     if (quote.created_by) {
       await notifyUser(quote.created_by, {
         type: 'quote_rejected',
@@ -512,6 +545,17 @@ router.post('/:id/reject', requireAuth, requireRole(['ceo', 'admin', 'developer'
         message: `Your quotation ${req.params.id} was returned for review. Notes: ${notes}`,
         related_quote_id: req.params.id,
       })
+      // Email creator
+      const [creator] = await db.select({ email: users.email, part_name: parts.part_name })
+        .from(users)
+        .leftJoin(parts, eq(parts.id, quote.part_id ?? ''))
+        .where(eq(users.id, quote.created_by))
+      if (creator?.email) {
+        sendQuoteRejectedEmail(creator.email, {
+          id: quote.id,
+          part_name: creator.part_name ?? null,
+        }, notes).catch(e => console.error('[email] reject notify failed:', e))
+      }
     }
 
     const [updated] = await db.select().from(quotations).where(eq(quotations.id, req.params.id))

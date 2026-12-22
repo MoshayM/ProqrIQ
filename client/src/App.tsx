@@ -33,8 +33,10 @@ import Privacy from './pages/Privacy'
 import Landing from './pages/Landing'
 import Checkout from './pages/Checkout'
 import AdminShield from './pages/AdminShield'
+import AdminAnalytics from './pages/AdminAnalytics'
 import Protect from './pages/Protect'
 import ReportPreview from './pages/ReportPreview'
+import SharedQuote from './pages/SharedQuote'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -114,6 +116,7 @@ function AppRoutes() {
       <Route path="/privacy"  element={<Privacy />} />
       <Route path="/protect"  element={<Protect />} />
       <Route path="/report-preview/:quoteId" element={<RequireAuth><ReportPreview /></RequireAuth>} />
+      <Route path="/shared/:token" element={<SharedQuote />} />
 
       <Route path="/dashboard"     element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
       <Route path="/quotes"        element={<ProtectedLayout><AllQuotes /></ProtectedLayout>} />
@@ -132,7 +135,7 @@ function AppRoutes() {
       <Route path="/billing"         element={<Navigate to="/account?tab=billing" replace />} />
       <Route path="/organization"    element={<ProtectedLayout><Organization /></ProtectedLayout>} />
       <Route path="/search"          element={<ProtectedLayout><SearchPage /></ProtectedLayout>} />
-      <Route path="/admin-analytics" element={<Navigate to="/account?tab=analytics" replace />} />
+      <Route path="/admin-analytics" element={<ProtectedLayout><AdminAnalytics /></ProtectedLayout>} />
       <Route path="/admin-shield"     element={<ProtectedLayout><AdminShield /></ProtectedLayout>} />
 
       {/* Legacy redirects */}

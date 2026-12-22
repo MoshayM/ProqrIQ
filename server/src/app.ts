@@ -28,6 +28,7 @@ import { router as suppliersRouter }    from './routes/suppliers'
 import { router as subscriptionRouter } from './routes/subscription'
 import { router as helpRouter }         from './routes/help'
 import { router as shieldRouter }       from './routes/shield'
+import { router as shareRouter }        from './routes/share'
 import { shieldMiddleware }             from './middleware/shield'
 
 // ─── App ──────────────────────────────────────────────────────────────────────
@@ -324,6 +325,7 @@ app.use('/api/admin',        shieldRouter)
 app.use('/api/search',       searchRouter)
 app.use('/api/suppliers',    suppliersRouter)
 app.use('/api/help',         helpRouter)
+app.use('/api/share',        shareRouter)
 app.use('/api',              planConfigRouter)
 app.use('/api',              subscriptionRouter)
 

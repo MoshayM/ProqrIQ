@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   ArrowLeft, CheckCircle, XCircle, Send, Archive, RotateCcw, Download, FileText, Loader2,
-  Clock, RefreshCw,
+  Clock, RefreshCw, Share2, Copy, X,
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { exportQuoteToPDF } from '../../services/pdfExport'
@@ -32,6 +32,7 @@ interface Quotation {
   confidence_score: number | null; cost_eur: number | null
   final_price_eur: number | null; margin_pct: number | null
   one_time_cost_eur: number | null; created_at: string; updated_at: string
+  ceo_approved: boolean | null; approved_at: string | null
   part: {
     id: string; name: string; part_number: string | null; commodity_type: string
     material: string | null; primary_process: string | null
@@ -187,6 +188,8 @@ export default function QuoteDetail() {
   const [isRestoring, setIsRestoring]       = useState(false)
   const [isExporting, setIsExporting]       = useState(false)
   const [isExportingPdf, setIsExportingPdf] = useState(false)
+  const [shareLink, setShareLink]           = useState<string | null>(null)
+  const [isSharing, setIsSharing]           = useState(false)
 
   const downloadAnchorRef = useRef<HTMLAnchorElement>(null)
 
@@ -308,6 +311,23 @@ export default function QuoteDetail() {
       toast.success('PDF downloaded')
     } catch { toast.error('Failed to generate PDF') }
     finally { setIsExportingPdf(false) }
+  }
+
+  async function handleShare() {
+    if (!id) return
+    setIsSharing(true)
+    try {
+      const { token } = await api.share.create(id)
+      const link = `${window.location.origin}/shared/${token}`
+      setShareLink(link)
+    } catch (err: any) {
+      toast.error(err?.message ?? 'Could not create share link')
+    } finally { setIsSharing(false) }
+  }
+
+  function copyShareLink() {
+    if (!shareLink) return
+    navigator.clipboard.writeText(shareLink).then(() => toast.success('Link copied!'))
   }
 
   async function handleExportExcel() {
@@ -439,8 +459,28 @@ export default function QuoteDetail() {
           <Button variant="ghost" size="sm" onClick={handleExportPdf} loading={isExportingPdf} iconLeft={!isExportingPdf ? <FileText className="h-4 w-4" /> : undefined}>
             PDF
           </Button>
+          {quotation?.ceo_approved && (
+            <Button variant="ghost" size="sm" onClick={handleShare} loading={isSharing} iconLeft={!isSharing ? <Share2 className="h-4 w-4" /> : undefined}>
+              Share
+            </Button>
+          )}
         </div>
       </motion.div>
+
+      {/* Share link banner */}
+      {shareLink && (
+        <div className="flex items-center gap-3 px-4 py-3 bg-green-50 border border-green-200 rounded-xl text-sm">
+          <Share2 className="w-4 h-4 text-green-600 flex-shrink-0" />
+          <span className="text-green-700 font-medium">Share link ready · valid 30 days</span>
+          <code className="flex-1 truncate text-xs font-mono text-green-700 bg-green-100 px-2 py-1 rounded">{shareLink}</code>
+          <button onClick={copyShareLink} className="flex items-center gap-1 text-xs font-medium text-green-700 hover:text-green-900 flex-shrink-0">
+            <Copy className="w-3.5 h-3.5" /> Copy
+          </button>
+          <button onClick={() => setShareLink(null)} className="text-green-500 hover:text-green-700 flex-shrink-0">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Tabs */}
       <motion.div
