@@ -1051,9 +1051,7 @@ export default function Landing() {
               ))}
             </div>
             <a
-              href="https://github.com/MoshayM/ProqrIQ/releases/latest"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="/download"
               className="flex items-center justify-center gap-2 w-full py-3 px-4
                          bg-[#1e2d4e] hover:bg-[#2d3e5c] text-white font-semibold rounded-xl
                          text-[13px] transition-colors shadow-md shadow-[#1e2d4e]/20"
@@ -1095,9 +1093,7 @@ export default function Landing() {
               ))}
             </div>
             <a
-              href="https://github.com/MoshayM/ProqrIQ/releases/latest"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="/download"
               className="flex items-center justify-center gap-2 w-full py-3 px-4
                          bg-[#1e2d4e] hover:bg-[#2d3e5c] text-white font-semibold rounded-xl
                          text-[13px] transition-colors shadow-md shadow-[#1e2d4e]/20"

@@ -68,15 +68,15 @@ function useInstallBanner() {
     if (/android/i.test(ua)) return {
       icon: 'mobile' as const,
       title: 'Install Android App',
-      subtitle: 'Native APK · Full offline experience',
-      href: 'https://github.com/MoshayM/ProqrIQ/releases/latest',
+      subtitle: 'Native APK · No App Store needed',
+      href: '/download',
       label: 'Download APK',
-      external: true,
+      external: false,
     }
     if (/iphone|ipad|ipod/i.test(ua)) return {
       icon: 'mobile' as const,
       title: 'Add to Home Screen',
-      subtitle: 'Open in Safari → Share → Add to Home Screen',
+      subtitle: 'No App Store · Works offline',
       href: '/download',
       label: 'See how',
       external: false,
@@ -85,9 +85,9 @@ function useInstallBanner() {
       icon: 'desktop' as const,
       title: 'Install Desktop App',
       subtitle: 'Native .exe · Works offline',
-      href: 'https://github.com/MoshayM/ProqrIQ/releases/latest',
+      href: '/download',
       label: 'Download .exe',
-      external: true,
+      external: false,
     }
     return null
   }, [])
