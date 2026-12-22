@@ -1,0 +1,135 @@
+name: Build Windows EXE
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'client/src-tauri/**'
+      - '.github/workflows/build-windows.yml'
+  workflow_dispatch:
+
+jobs:
+  build-exe:
+    name: Build Windows Installer
+    runs-on: windows-latest
+
+    steps:
+      # ── 1. Checkout ────────────────────────────────────────────────────────
+      - uses: actions/checkout@v4
+
+      # ── 2. Node.js ─────────────────────────────────────────────────────────
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # ── 3. Rust stable ─────────────────────────────────────────────────────
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      # ── 4. Rust build cache ─────────────────────────────────────────────────
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: client/src-tauri -> target
+
+      # ── 5. Install npm deps ─────────────────────────────────────────────────
+      - name: Install npm dependencies
+        run: npm ci
+
+      # ── 6. Generate Tauri icons from app logo ───────────────────────────────
+      # Requires a source image at client/public/icon-1024.png (1024x1024 PNG).
+      # If none exists the step is skipped and Tauri uses its default icons.
+      - name: Generate Tauri icons
+        working-directory: client
+        run: |
+          if (Test-Path "public/icon-1024.png") {
+            npx tauri icon public/icon-1024.png
+            Write-Host "Icons generated from public/icon-1024.png"
+          } elseif (Test-Path "public/logo.png") {
+            npx tauri icon public/logo.png
+            Write-Host "Icons generated from public/logo.png"
+          } else {
+            Write-Host "No source icon found — using Tauri default icons (replace icons/ before production)"
+          }
+        shell: pwsh
+        continue-on-error: true
+
+      # ── 7. Build Tauri NSIS installer ───────────────────────────────────────
+      # The app loads https://proqriq.vercel.app — no frontend build needed.
+      # NSIS user-install: no administrator rights required.
+      - name: Build Tauri Windows installer
+        working-directory: client
+        run: npx tauri build --bundles nsis
+        env:
+          NODE_ENV: production
+
+      # ── 8. Collect artifacts + SHA256 ──────────────────────────────────────
+      - name: Collect installer and compute checksum
+        id: artifacts
+        shell: pwsh
+        run: |
+          $VERSION = (Get-Content "client/package.json" | ConvertFrom-Json).version
+          Write-Output "version=$VERSION" >> $env:GITHUB_OUTPUT
+
+          $bundleDir = "client/src-tauri/target/release/bundle/nsis"
+          $installer = Get-ChildItem "$bundleDir" -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($installer) {
+            New-Item -ItemType Directory -Force -Path "artifacts" | Out-Null
+            $dest = "artifacts/ProqrIQ-$VERSION-windows-setup.exe"
+            Copy-Item $installer.FullName $dest
+            $hash = (Get-FileHash $dest -Algorithm SHA256).Hash.ToLower()
+            Write-Output "installer_sha256=$hash" >> $env:GITHUB_OUTPUT
+            Write-Output "installer_name=ProqrIQ-$VERSION-windows-setup.exe" >> $env:GITHUB_OUTPUT
+            Get-Item $dest | Select-Object Name, @{N='Size';E={"{0:N2} MB" -f ($_.Length/1MB)}}
+          } else {
+            Write-Host "ERROR: No NSIS installer found in $bundleDir"
+            Get-ChildItem "client/src-tauri/target/release/bundle" -Recurse -ErrorAction SilentlyContinue
+            exit 1
+          }
+
+      # ── 9. Upload artifact ─────────────────────────────────────────────────
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: proqriq-windows-installer
+          path: artifacts/*.exe
+          retention-days: 30
+
+      # ── 10. Create GitHub Release on master push ────────────────────────────
+      - name: Create Release
+        if: github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-v${{ github.run_number }}
+          name: "ProqrIQ Windows v${{ github.run_number }}"
+          body: |
+            ## ProqrIQ Desktop for Windows
+
+            **Version:** ${{ steps.artifacts.outputs.version }}
+            **Build:** ${{ github.run_number }}
+            **Commit:** ${{ github.sha }}
+            **Platform:** Windows 10 (build 1803+) · Windows 11
+
+            ### SHA256 Checksum
+            **Installer:** `${{ steps.artifacts.outputs.installer_sha256 }}`
+
+            Verify with PowerShell: `Get-FileHash ProqrIQ-*-windows-setup.exe -Algorithm SHA256`
+
+            ### How to install
+            1. Download `ProqrIQ-*-windows-setup.exe` below
+            2. Run the installer — it installs to your user directory (no admin rights needed)
+            3. If **Windows SmartScreen** appears, click **More info → Run anyway**
+               *(SmartScreen warns on unsigned executables; code-signing is planned for v1.0)*
+            4. Launch ProqrIQ from Start or the desktop shortcut
+
+            ### Technical notes
+            - Built with **Tauri v2** — uses your system WebView2 (pre-installed on all Windows 10/11)
+            - The app loads **https://proqriq.vercel.app** — no local data stored
+            - Installer size: ~15 MB · Runtime: uses system WebView2 (0 MB extra)
+            - Shell updates require a new installer; feature updates are live via Vercel
+          files: artifacts/*.exe
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

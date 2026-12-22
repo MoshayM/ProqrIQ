@@ -69,15 +69,32 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon
         continue-on-error: true
 
-      # ── 10. Rename + collect artifacts ─────────────────────────────────────
-      - name: Rename APK
+      # ── 10. Rename + collect artifacts + SHA256 ─────────────────────────────
+      - name: Rename APK and compute checksums
+        id: artifacts
         run: |
           mkdir -p artifacts
           VERSION=$(node -p "require('./client/package.json').version")
-          cp client/android/app/build/outputs/apk/debug/app-debug.apk \
-             artifacts/ProqrIQ-${VERSION}-debug.apk || true
-          cp client/android/app/build/outputs/apk/release/app-release-unsigned.apk \
-             artifacts/ProqrIQ-${VERSION}-release-unsigned.apk 2>/dev/null || true
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+          DEBUG_SRC="client/android/app/build/outputs/apk/debug/app-debug.apk"
+          DEBUG_DEST="artifacts/ProqrIQ-${VERSION}-debug.apk"
+          UNSIGNED_SRC="client/android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          UNSIGNED_DEST="artifacts/ProqrIQ-${VERSION}-release-unsigned.apk"
+
+          if [ -f "$DEBUG_SRC" ]; then
+            cp "$DEBUG_SRC" "$DEBUG_DEST"
+            SHA=$(sha256sum "$DEBUG_DEST" | awk '{print $1}')
+            echo "debug_sha256=$SHA" >> $GITHUB_OUTPUT
+            echo "debug_name=ProqrIQ-${VERSION}-debug.apk" >> $GITHUB_OUTPUT
+          fi
+
+          if [ -f "$UNSIGNED_SRC" ]; then
+            cp "$UNSIGNED_SRC" "$UNSIGNED_DEST" || true
+            SHA=$(sha256sum "$UNSIGNED_DEST" | awk '{print $1}')
+            echo "release_sha256=$SHA" >> $GITHUB_OUTPUT
+          fi
+
           ls -lh artifacts/
 
       # ── 11. Upload APK as artifact ──────────────────────────────────────────
@@ -88,7 +105,7 @@ jobs:
           path: artifacts/*.apk
           retention-days: 30
 
-      # ── 12. Create GitHub Release on master push ───────────────────────────
+      # ── 12. Create GitHub Release on master push ────────────────────────────
       - name: Create Release
         if: github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
@@ -98,15 +115,20 @@ jobs:
           body: |
             ## ProqrIQ Android APK
 
+            **Version:** ${{ steps.artifacts.outputs.version }}
             **Build:** ${{ github.run_number }}
             **Commit:** ${{ github.sha }}
 
-            ### Install
-            1. Download `ProqrIQ-*-debug.apk` below
-            2. On your Android device: **Settings → Security → Install unknown apps** → enable for your browser/Files app
-            3. Open the downloaded APK and tap **Install**
+            ### SHA256 Checksums
+            **Debug APK:** `${{ steps.artifacts.outputs.debug_sha256 }}`
 
-            > The app connects to [proqriq.vercel.app](https://proqriq.vercel.app) — always runs the latest version.
+            ### How to install
+            1. Download `ProqrIQ-*-debug.apk` below
+            2. On your Android device: **Settings → Security → Install unknown apps** → enable for your browser or Files app
+            3. Open the downloaded APK and tap **Install**
+            4. Optionally verify: `sha256sum ProqrIQ-*-debug.apk` and compare with the hash above
+
+            > **Always up-to-date:** the APK is a Capacitor shell that loads [proqriq.vercel.app](https://proqriq.vercel.app) — every feature update is live without reinstalling.
           files: artifacts/*.apk
           draft: false
           prerelease: false
