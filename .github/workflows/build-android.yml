@@ -72,6 +72,11 @@ jobs:
           sed -i "s/versionCode 1/versionCode $BUILD/" app/build.gradle
           sed -i "s/versionName \"1.0\"/versionName \"$VERSION\"/" app/build.gradle
 
+      # ── 7c. Create local.properties (SDK path) ─────────────────────────────
+      - name: Create local.properties
+        working-directory: client/android
+        run: echo "sdk.dir=$ANDROID_HOME" > local.properties
+
       # ── 8. Make gradlew executable ──────────────────────────────────────────
       - name: Make gradlew executable
         working-directory: client/android
