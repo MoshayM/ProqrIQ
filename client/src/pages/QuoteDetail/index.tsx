@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   ArrowLeft, CheckCircle, XCircle, Send, Archive, RotateCcw, Download, FileText, Loader2,
-  Clock, RefreshCw, Share2, Copy, X,
+  Clock, RefreshCw, Share2, Copy, X, Copy as CloneIcon, MessageSquare, Eye as ViewIcon,
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { exportQuoteToPDF } from '../../services/pdfExport'
@@ -23,6 +23,7 @@ import Tab2Process from './tabs/Tab2Process'
 import Tab3Logistics from './tabs/Tab3Logistics'
 import Tab4Assumptions from './tabs/Tab4Assumptions'
 import Tab5History from './tabs/Tab5History'
+import Tab6Comments from './tabs/Tab6Comments'
 
 type QuoteStatus = 'draft' | 'in_review' | 'pending_approval' | 'approved' | 'archived'
 type QuoteType   = 'individual' | 'assembly' | 'component'
@@ -57,7 +58,7 @@ function confidenceVariant(s: number | null): 'default' | 'success' | 'warning' 
   return 'danger'
 }
 
-const TABS = ['Overview', 'Process', 'Logistics', 'Assumptions', 'History'] as const
+const TABS = ['Overview', 'Process', 'Logistics', 'Assumptions', 'History', 'Comments'] as const
 
 // ─── Confidence arc gauge ─────────────────────────────────────────────────────
 
@@ -190,6 +191,8 @@ export default function QuoteDetail() {
   const [isExportingPdf, setIsExportingPdf] = useState(false)
   const [shareLink, setShareLink]           = useState<string | null>(null)
   const [isSharing, setIsSharing]           = useState(false)
+  const [isCloning, setIsCloning]           = useState(false)
+  const [showDrawing, setShowDrawing]       = useState(false)
 
   const downloadAnchorRef = useRef<HTMLAnchorElement>(null)
 
@@ -311,6 +314,17 @@ export default function QuoteDetail() {
       toast.success('PDF downloaded')
     } catch { toast.error('Failed to generate PDF') }
     finally { setIsExportingPdf(false) }
+  }
+
+  async function handleClone() {
+    if (!id) return
+    setIsCloning(true)
+    try {
+      const { id: newId } = await api.quotes.clone(id)
+      toast.success('Quote cloned — opening copy')
+      navigate(`/quotes/${newId}`)
+    } catch { toast.error('Failed to clone quote') }
+    finally { setIsCloning(false) }
   }
 
   async function handleShare() {
@@ -459,6 +473,14 @@ export default function QuoteDetail() {
           <Button variant="ghost" size="sm" onClick={handleExportPdf} loading={isExportingPdf} iconLeft={!isExportingPdf ? <FileText className="h-4 w-4" /> : undefined}>
             PDF
           </Button>
+          <Button variant="ghost" size="sm" onClick={handleClone} loading={isCloning} iconLeft={!isCloning ? <CloneIcon className="h-4 w-4" /> : undefined} title="Clone this quote with the same parameters">
+            Clone
+          </Button>
+          {quotation?.part && (
+            <Button variant="ghost" size="sm" onClick={() => setShowDrawing(v => !v)} iconLeft={<ViewIcon className="h-4 w-4" />} title="View part drawing">
+              Drawing
+            </Button>
+          )}
           {quotation?.ceo_approved && (
             <Button variant="ghost" size="sm" onClick={handleShare} loading={isSharing} iconLeft={!isSharing ? <Share2 className="h-4 w-4" /> : undefined}>
               Share
@@ -481,6 +503,36 @@ export default function QuoteDetail() {
           </button>
         </div>
       )}
+
+      {/* Drawing viewer */}
+      <AnimatePresence>
+        {showDrawing && quotation?.part && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.25 }}
+            className="bg-white border border-[#e5e8ef] rounded-xl overflow-hidden"
+          >
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#f0f2f7]">
+              <span className="text-sm font-medium text-[#0f1729]">Part Drawing</span>
+              <div className="flex items-center gap-2">
+                <a href={api.parts.drawingUrl(quotation.part.id)} target="_blank" rel="noopener noreferrer"
+                   className="text-xs text-[#2d6ac8] hover:underline font-medium">Open in new tab</a>
+                <button onClick={() => setShowDrawing(false)} className="text-[#9aa3b2] hover:text-[#4a5568]">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="p-2 bg-[#f8f9fc] min-h-[300px] flex items-center justify-center">
+              <iframe
+                src={api.parts.drawingUrl(quotation.part.id)}
+                className="w-full rounded"
+                style={{ height: 480, border: 'none' }}
+                title="Part drawing"
+              />
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Tabs */}
       <motion.div
@@ -524,6 +576,7 @@ export default function QuoteDetail() {
             {activeTab === 2 && <Tab3Logistics quotation={quotation} quotationId={id!} />}
             {activeTab === 3 && <Tab4Assumptions quotation={quotation} quotationId={id!} />}
             {activeTab === 4 && <Tab5History  quotation={quotation} quotationId={id!} />}
+            {activeTab === 5 && <Tab6Comments quotationId={id!} />}
           </motion.div>
         </AnimatePresence>
       </motion.div>

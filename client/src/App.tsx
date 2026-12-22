@@ -37,6 +37,8 @@ import AdminAnalytics from './pages/AdminAnalytics'
 import Protect from './pages/Protect'
 import ReportPreview from './pages/ReportPreview'
 import SharedQuote from './pages/SharedQuote'
+import ForgotPassword from './pages/ForgotPassword'
+import ResetPassword from './pages/ResetPassword'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -111,7 +113,9 @@ function AppRoutes() {
       <Route path="/login"    element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Login />} />
       <Route path="/register" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <Register />} />
       <Route path="/checkout" element={<RequireAuth><Checkout /></RequireAuth>} />
-      <Route path="/pricing"  element={<Pricing />} />
+      <Route path="/pricing"        element={<Pricing />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password"  element={<ResetPassword />} />
       <Route path="/terms"    element={<Terms />} />
       <Route path="/privacy"  element={<Privacy />} />
       <Route path="/protect"  element={<Protect />} />

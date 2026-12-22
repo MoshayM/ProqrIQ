@@ -413,10 +413,16 @@ export default function Login() {
 
                 {/* Password */}
                 <div>
-                  <label htmlFor="password"
-                    className="block text-[13px] font-semibold text-[#0f1729] mb-1.5">
-                    Password
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label htmlFor="password"
+                      className="block text-[13px] font-semibold text-[#0f1729]">
+                      Password
+                    </label>
+                    <Link to="/forgot-password"
+                      className="text-[11px] text-[#2d6ac8] hover:underline font-medium">
+                      Forgot password?
+                    </Link>
+                  </div>
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-[#9aa3b2]" />
                     <input

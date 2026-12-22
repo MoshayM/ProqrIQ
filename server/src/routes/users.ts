@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs'
 import { requireAuth, requireRole } from '../middleware/auth'
 import { requirePlan } from '../middleware/plan'
 import { db, users, auditLog } from '../db/index'
-import { eq } from 'drizzle-orm'
+import { eq, desc } from 'drizzle-orm'
 import { z } from 'zod'
 import { validate } from '../middleware/validate'
 
@@ -157,6 +157,29 @@ router.patch('/:id', validate(updateUserSchema), async (req: Request, res: Respo
       error: 'Internal server error',
       error_code: 'INTERNAL_ERROR',
     })
+  }
+})
+
+// GET /users/me/activity — user's own audit log (last 100 events)
+router.get('/me/activity', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user!.id as string
+    const rows = await db
+      .select({
+        id:          auditLog.id,
+        action:      auditLog.action,
+        entity_type: auditLog.entity_type,
+        entity_id:   auditLog.entity_id,
+        details:     auditLog.details,
+        created_at:  auditLog.created_at,
+      })
+      .from(auditLog)
+      .where(eq(auditLog.user_id, userId))
+      .orderBy(desc(auditLog.created_at))
+      .limit(100)
+    return res.json({ success: true, data: rows })
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Internal server error' })
   }
 })
 

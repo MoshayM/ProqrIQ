@@ -10,6 +10,7 @@ import {
   assumptions,
   valueEngineering,
   quoteVersions,
+  quoteComments,
   users,
   notifications,
   auditLog,
@@ -919,6 +920,157 @@ router.patch('/assumptions/:assumptionId/confirm', requireAuth, requireRole(['en
     return res.json({ success: true, data: updated })
   } catch (err) {
     return res.status(500).json({ success: false, error: 'Internal server error', error_code: 'INTERNAL_ERROR' })
+  }
+})
+
+// ─── POST /quotations/:id/clone ───────────────────────────────────────────────
+router.post('/:id/clone', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user!.id as string
+    const [src] = await db.select().from(quotations)
+      .where(and(eq(quotations.id, req.params.id), isNull(quotations.deleted_at))).limit(1)
+    if (!src) return res.status(404).json({ success: false, error: 'Quotation not found' })
+
+    const newId  = crypto.randomUUID()
+    const now    = new Date().toISOString()
+
+    // Clone the quotation row — reset status/approval, bump version to 1
+    await db.insert(quotations).values({
+      ...src,
+      id:           newId,
+      status:       'draft',
+      version:      1,
+      ceo_approved: null,
+      approved_at:  null,
+      submitted_at: null,
+      share_token:  null,
+      share_token_expires_at: null,
+      created_by:   userId,
+      created_at:   now,
+      updated_at:   now,
+      deleted_at:   null,
+      deleted_by:   null,
+      deletion_reason: null,
+    } as any)
+
+    // Clone cost lines
+    const srcLines = await db.select().from(costLines).where(eq(costLines.quotation_id, src.id))
+    if (srcLines.length) {
+      await db.insert(costLines).values(
+        srcLines.map(l => ({ ...l, id: crypto.randomUUID(), quotation_id: newId, created_at: now }))
+      )
+    }
+
+    // Clone cycle time steps
+    const srcCts = await db.select().from(cycleTimeSteps).where(eq(cycleTimeSteps.quotation_id, src.id))
+    if (srcCts.length) {
+      await db.insert(cycleTimeSteps).values(
+        srcCts.map(s => ({ ...s, id: crypto.randomUUID(), quotation_id: newId, created_at: now })) as any
+      )
+    }
+
+    // Clone material breakdowns
+    const srcMat = await db.select().from(materialBreakdowns).where(eq(materialBreakdowns.quotation_id, src.id))
+    if (srcMat.length) {
+      await db.insert(materialBreakdowns).values(
+        srcMat.map(m => ({ ...m, id: crypto.randomUUID(), quotation_id: newId, created_at: now })) as any
+      )
+    }
+
+    await db.insert(auditLog).values({
+      user_id:     userId,
+      action:      'quotation_cloned',
+      entity_type: 'quotation',
+      entity_id:   newId,
+      details:     JSON.stringify({ source_id: src.id }),
+    })
+
+    return res.status(201).json({ success: true, data: { id: newId } })
+  } catch (err) {
+    console.error('Clone error:', err)
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+// ─── Quote comments ───────────────────────────────────────────────────────────
+
+router.get('/:id/comments', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const rows = await db
+      .select({
+        id:         quoteComments.id,
+        body:       quoteComments.body,
+        created_at: quoteComments.created_at,
+        updated_at: quoteComments.updated_at,
+        user_id:    quoteComments.user_id,
+        full_name:  users.full_name,
+        avatar_url: users.avatar_url,
+        role:       users.role,
+      })
+      .from(quoteComments)
+      .leftJoin(users, eq(users.id, quoteComments.user_id))
+      .where(and(eq(quoteComments.quotation_id, req.params.id), isNull(quoteComments.deleted_at)))
+      .orderBy(quoteComments.created_at)
+    return res.json({ success: true, data: rows })
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+router.post('/:id/comments', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user!.id as string
+    const { body } = req.body as { body?: string }
+    if (!body?.trim()) return res.status(400).json({ success: false, error: 'Comment body is required' })
+
+    const [q] = await db.select({ id: quotations.id }).from(quotations)
+      .where(and(eq(quotations.id, req.params.id), isNull(quotations.deleted_at))).limit(1)
+    if (!q) return res.status(404).json({ success: false, error: 'Quotation not found' })
+
+    const id  = crypto.randomUUID()
+    const now = new Date().toISOString()
+    await db.insert(quoteComments).values({ id, quotation_id: req.params.id, user_id: userId, body: body.trim(), created_at: now, updated_at: now })
+    return res.status(201).json({ success: true, data: { id, body: body.trim(), created_at: now } })
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+router.patch('/:id/comments/:cid', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user!.id as string
+    const { body } = req.body as { body?: string }
+    if (!body?.trim()) return res.status(400).json({ success: false, error: 'Comment body is required' })
+
+    const [row] = await db.select().from(quoteComments)
+      .where(and(eq(quoteComments.id, req.params.cid), isNull(quoteComments.deleted_at))).limit(1)
+    if (!row) return res.status(404).json({ success: false, error: 'Comment not found' })
+    if (row.user_id !== userId) return res.status(403).json({ success: false, error: 'Cannot edit another user\'s comment' })
+
+    const now = new Date().toISOString()
+    await db.update(quoteComments).set({ body: body.trim(), updated_at: now }).where(eq(quoteComments.id, row.id))
+    return res.json({ success: true })
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+router.delete('/:id/comments/:cid', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user!.id as string
+    const userRole = (req as any).user!.role as string
+
+    const [row] = await db.select().from(quoteComments)
+      .where(and(eq(quoteComments.id, req.params.cid), isNull(quoteComments.deleted_at))).limit(1)
+    if (!row) return res.status(404).json({ success: false, error: 'Comment not found' })
+    if (row.user_id !== userId && !ADMIN_ROLES.includes(userRole)) {
+      return res.status(403).json({ success: false, error: 'Cannot delete another user\'s comment' })
+    }
+
+    await db.update(quoteComments).set({ deleted_at: new Date().toISOString() }).where(eq(quoteComments.id, row.id))
+    return res.json({ success: true })
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Internal server error' })
   }
 })
 

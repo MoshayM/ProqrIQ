@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react'
+import React, { useRef, useState, useEffect } from 'react'
 import { useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -833,6 +833,85 @@ function ProfileTab() {
   )
 }
 
+// ─── Activity tab ─────────────────────────────────────────────────────────────
+
+function ActivityTab() {
+  const { data: events = [], isLoading } = useQuery<{
+    id: string; action: string; entity_type: string; entity_id: string; details: string | null; created_at: string
+  }[]>({
+    queryKey: ['user-activity'],
+    queryFn: () => api.users.activity(),
+    staleTime: 60_000,
+  })
+
+  const ACTION_LABEL: Record<string, string> = {
+    user_self_registered:   'Registered account',
+    quotation_created:      'Created quotation',
+    quotation_cloned:       'Cloned quotation',
+    quotation_submitted:    'Submitted quotation',
+    quotation_approved:     'Approved quotation',
+    quotation_rejected:     'Rejected quotation',
+    quotation_soft_deleted: 'Archived quotation',
+    quotation_restored:     'Restored quotation',
+    bulk_batch_created:     'Started bulk batch',
+    assembly_created:       'Created assembly',
+    org_member_invited:     'Invited org member',
+    profile_updated:        'Updated profile',
+    password_changed:       'Changed password',
+    avatar_uploaded:        'Updated avatar',
+  }
+
+  if (isLoading) {
+    return (
+      <div className="max-w-2xl mx-auto p-8 space-y-3">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <div key={i} className="flex gap-3 items-center">
+            <Skeleton variant="circle" width="8px" height="8px" />
+            <Skeleton variant="line" height="14px" width="60%" />
+            <Skeleton variant="line" height="12px" width="80px" className="ml-auto" />
+          </div>
+        ))}
+      </div>
+    )
+  }
+
+  if (!events.length) {
+    return (
+      <div className="max-w-2xl mx-auto p-8 text-center text-[#9aa3b2]">
+        <p className="text-sm">No activity recorded yet.</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="max-w-2xl mx-auto p-8">
+      <h2 className="text-sm font-semibold text-[#0f1729] mb-5">Your activity (last 100 events)</h2>
+      <ol className="relative border-l border-[#e5e8ef] space-y-5 pl-5">
+        {events.map(ev => (
+          <li key={ev.id} className="relative">
+            <span className="absolute -left-[21px] top-1 w-2.5 h-2.5 rounded-full bg-[#e5e8ef] border-2 border-white" />
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium text-[#0f1729]">
+                  {ACTION_LABEL[ev.action] ?? ev.action.replace(/_/g, ' ')}
+                </p>
+                {ev.entity_id && ev.entity_id !== 'unknown' && (
+                  <p className="text-xs text-[#9aa3b2] font-mono mt-0.5">
+                    {ev.entity_type} · {ev.entity_id.slice(0, 8).toUpperCase()}
+                  </p>
+                )}
+              </div>
+              <time className="text-xs text-[#9aa3b2] whitespace-nowrap flex-shrink-0">
+                {ev.created_at ? format(new Date(ev.created_at), 'dd MMM yyyy, HH:mm') : '—'}
+              </time>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
 // ─── Account page ─────────────────────────────────────────────────────────────
 
 export default function Account() {
@@ -845,7 +924,8 @@ export default function Account() {
   const isBypassRole = hasRole(['admin', 'developer', 'owner'])
 
   const tabs = [
-    { id: 'profile', label: 'Profile',        icon: null },
+    { id: 'profile',  label: 'Profile',        icon: null },
+    { id: 'activity', label: 'Activity',        icon: Clock },
     ...(!isBypassRole ? [{ id: 'billing', label: 'Plans & Billing', icon: CreditCard }] : []),
     ...(isAdmin ? [
       { id: 'kb',        label: 'Knowledge Base', icon: BookOpen },
@@ -897,6 +977,7 @@ export default function Account() {
       {/* Content */}
       <div className={activeTab === 'profile' ? 'max-w-2xl mx-auto p-8' : ''}>
         {activeTab === 'profile'    && <ProfileTab />}
+        {activeTab === 'activity'   && <ActivityTab />}
         {activeTab === 'billing'    && <Billing />}
         {activeTab === 'kb'         && isAdmin && <UpgradeGate requiredPlan="organization" feature="Knowledge Base Manager"><KBManager /></UpgradeGate>}
         {activeTab === 'rates'      && isAdmin && <UpgradeGate requiredPlan="organization" feature="Regional Rates"><RegionalRates /></UpgradeGate>}

@@ -4,6 +4,8 @@ import { db, parts, auditLog } from '../db/index'
 import { eq, desc } from 'drizzle-orm'
 import { z } from 'zod'
 import { validate } from '../middleware/validate'
+import path from 'path'
+import fs from 'fs'
 
 const router = Router()
 
@@ -182,6 +184,48 @@ router.patch('/:id', requireAuth, requireRole(['engineer', 'admin', 'developer']
       error: 'Internal server error',
       error_code: 'INTERNAL_ERROR',
     })
+  }
+})
+
+// GET /parts/:id/drawing — serve the uploaded drawing file
+router.get('/:id/drawing', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const [part] = await db.select({ drawing_path: parts.drawing_path })
+      .from(parts).where(eq(parts.id, req.params.id)).limit(1)
+
+    if (!part?.drawing_path) {
+      return res.status(404).json({ success: false, error: 'No drawing uploaded for this part' })
+    }
+
+    // drawing_path is relative to the data/uploads directory (or absolute on some installs)
+    const uploadsRoot = path.resolve(__dirname, '../../../data/uploads')
+    const filePath = path.isAbsolute(part.drawing_path)
+      ? part.drawing_path
+      : path.join(uploadsRoot, part.drawing_path)
+
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).json({ success: false, error: 'Drawing file not found on disk' })
+    }
+
+    const ext = path.extname(filePath).toLowerCase()
+    const contentTypes: Record<string, string> = {
+      '.pdf': 'application/pdf',
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.gif': 'image/gif',
+      '.svg': 'image/svg+xml',
+      '.dxf': 'application/dxf',
+      '.dwg': 'application/octet-stream',
+      '.step': 'application/octet-stream',
+      '.stp': 'application/octet-stream',
+    }
+    res.setHeader('Content-Type', contentTypes[ext] ?? 'application/octet-stream')
+    res.setHeader('Cache-Control', 'private, max-age=3600')
+    return res.sendFile(filePath)
+  } catch (err) {
+    console.error('Drawing serve error:', err)
+    return res.status(500).json({ success: false, error: 'Internal server error' })
   }
 })
 

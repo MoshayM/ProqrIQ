@@ -12,7 +12,8 @@ import { avatarUpload, saveUploadedFile } from '../middleware/upload'
 import { db, users, auditLog, passkeyCredentials, passkeyChallenges, subscriptions } from '../db/index'
 import { eq, lt, and } from 'drizzle-orm'
 import { JWT_SECRET, RP_ID, RP_ORIGINS, RP_NAME, NODE_ENV } from '../config'
-import { sendWelcomeEmail } from '../services/email'
+import { sendWelcomeEmail, sendPasswordResetEmail } from '../services/email'
+import { passwordResetTokens } from '../db/index'
 
 const router = Router()
 
@@ -515,6 +516,81 @@ router.post('/restore-account', requireAuth, async (req: Request, res: Response)
     return res.json({ success: true })
   } catch (err) {
     console.error('Restore account error:', err)
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+// ─── POST /auth/forgot-password ──────────────────────────────────────────────
+router.post('/forgot-password', async (req: Request, res: Response) => {
+  try {
+    const { email } = req.body as { email?: string }
+    if (!email) return res.status(400).json({ success: false, error: 'Email is required' })
+
+    // Always return 200 — never reveal whether the email exists
+    const [user] = await db.select({ id: users.id, full_name: users.full_name, email: users.email })
+      .from(users).where(eq(users.email, email.trim().toLowerCase())).limit(1)
+
+    if (user) {
+      const rawToken    = Buffer.from(crypto.randomUUID() + crypto.randomUUID()).toString('hex')
+      const tokenHash   = require('crypto').createHash('sha256').update(rawToken).digest('hex')
+      const expiresAt   = new Date(Date.now() + 60 * 60 * 1000).toISOString() // 1 hour
+
+      // Invalidate any prior unused tokens for this user
+      await db.delete(passwordResetTokens).where(eq(passwordResetTokens.user_id, user.id))
+
+      await db.insert(passwordResetTokens).values({
+        user_id:    user.id,
+        token_hash: tokenHash,
+        expires_at: expiresAt,
+      })
+
+      const appUrl   = process.env.APP_URL ?? 'https://proqriq.vercel.app'
+      const resetUrl = `${appUrl}/reset-password?token=${rawToken}`
+
+      sendPasswordResetEmail(user.email, { full_name: user.full_name, reset_url: resetUrl })
+        .catch(e => console.error('[email] reset failed:', e))
+    }
+
+    return res.json({ success: true })
+  } catch (err) {
+    console.error('Forgot-password error:', err)
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+// ─── POST /auth/reset-password ───────────────────────────────────────────────
+router.post('/reset-password', async (req: Request, res: Response) => {
+  try {
+    const { token, password } = req.body as { token?: string; password?: string }
+    if (!token || !password) {
+      return res.status(400).json({ success: false, error: 'token and password are required' })
+    }
+    if (password.length < 12) {
+      return res.status(400).json({ success: false, error: 'Password must be at least 12 characters', error_code: 'WEAK_PASSWORD' })
+    }
+
+    const tokenHash = require('crypto').createHash('sha256').update(token).digest('hex')
+    const [row] = await db.select().from(passwordResetTokens)
+      .where(eq(passwordResetTokens.token_hash, tokenHash)).limit(1)
+
+    if (!row || row.used_at || new Date(row.expires_at) < new Date()) {
+      return res.status(400).json({ success: false, error: 'Reset link is invalid or has expired', error_code: 'TOKEN_INVALID' })
+    }
+
+    const password_hash = await bcrypt.hash(password, 12)
+    const now = new Date().toISOString()
+
+    await db.update(users)
+      .set({ password_hash, updated_at: now })
+      .where(eq(users.id, row.user_id))
+
+    await db.update(passwordResetTokens)
+      .set({ used_at: now })
+      .where(eq(passwordResetTokens.id, row.id))
+
+    return res.json({ success: true })
+  } catch (err) {
+    console.error('Reset-password error:', err)
     return res.status(500).json({ success: false, error: 'Internal server error' })
   }
 })

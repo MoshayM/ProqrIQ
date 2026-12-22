@@ -351,4 +351,29 @@ export async function runMigrations(client: Client): Promise<void> {
   await exec(client, `ALTER TABLE quotations ADD COLUMN share_token TEXT`)
   await exec(client, `ALTER TABLE quotations ADD COLUMN share_token_expires_at TEXT`)
   await exec(client, `CREATE UNIQUE INDEX IF NOT EXISTS idx_quotations_share_token ON quotations(share_token)`)
+
+  // password_reset_tokens — forgot-password flow
+  await exec(client, `
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id         TEXT PRIMARY KEY,
+      user_id    TEXT NOT NULL REFERENCES users(id),
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      used_at    TEXT,
+      created_at TEXT
+    )`)
+  await exec(client, `CREATE INDEX IF NOT EXISTS idx_prt_user ON password_reset_tokens(user_id)`)
+
+  // quote_comments — per-quote discussion thread
+  await exec(client, `
+    CREATE TABLE IF NOT EXISTS quote_comments (
+      id           TEXT PRIMARY KEY,
+      quotation_id TEXT NOT NULL REFERENCES quotations(id),
+      user_id      TEXT NOT NULL REFERENCES users(id),
+      body         TEXT NOT NULL,
+      created_at   TEXT,
+      updated_at   TEXT,
+      deleted_at   TEXT
+    )`)
+  await exec(client, `CREATE INDEX IF NOT EXISTS idx_qc_quotation ON quote_comments(quotation_id)`)
 }

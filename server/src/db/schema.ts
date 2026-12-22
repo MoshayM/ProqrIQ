@@ -731,6 +731,29 @@ export const planConfigs = sqliteTable('plan_configs', {
 
 // ─── Billing Transactions (payment events, used for MRR/ARR/cashflow) ─────────
 
+// ─── password_reset_tokens ────────────────────────────────────────────────────
+
+export const passwordResetTokens = sqliteTable('password_reset_tokens', {
+  id:         text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  user_id:    text('user_id').notNull().references(() => users.id),
+  token_hash: text('token_hash').notNull().unique(),
+  expires_at: text('expires_at').notNull(),
+  used_at:    text('used_at'),
+  created_at: text('created_at').$defaultFn(() => new Date().toISOString()),
+})
+
+// ─── quote_comments ───────────────────────────────────────────────────────────
+
+export const quoteComments = sqliteTable('quote_comments', {
+  id:           text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  quotation_id: text('quotation_id').notNull().references(() => quotations.id),
+  user_id:      text('user_id').notNull().references(() => users.id),
+  body:         text('body').notNull(),
+  created_at:   text('created_at').$defaultFn(() => new Date().toISOString()),
+  updated_at:   text('updated_at').$defaultFn(() => new Date().toISOString()),
+  deleted_at:   text('deleted_at'),
+})
+
 export const billingTransactions = sqliteTable('billing_transactions', {
   id:                 text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   user_id:            text('user_id').references(() => users.id),

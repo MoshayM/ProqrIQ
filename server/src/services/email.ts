@@ -82,6 +82,32 @@ async function send(to: string | string[], subject: string, html: string): Promi
   }
 }
 
+// ── Password reset (to user) ──────────────────────────────────────────────────
+
+export async function sendPasswordResetEmail(
+  recipientEmail: string,
+  opts: { full_name: string; reset_url: string },
+): Promise<void> {
+  const firstName = opts.full_name.split(' ')[0]
+  const body = `
+    <h2 style="margin:0 0 4px;font-size:20px;color:#0f1729;">Reset your password</h2>
+    <p style="margin:0 0 20px;font-size:14px;color:#9aa3b2;">Hi ${firstName}, we received a request to reset your ProqrIQ password.</p>
+    <div style="padding:16px;background:#f0f4ff;border:1px solid #c7d2fe;border-radius:8px;margin-bottom:20px;">
+      <p style="margin:0;font-size:13px;color:#1e2d4e;">
+        Click the button below to set a new password. This link expires in <strong>1 hour</strong>.
+        <br/><br/>
+        If you didn't request a password reset, you can safely ignore this email — your password won't change.
+      </p>
+    </div>
+    ${ctaButton('Reset Password →', opts.reset_url)}
+    <p style="margin-top:20px;font-size:11px;color:#9aa3b2;">
+      For security, this link can only be used once and expires in 1 hour.<br/>
+      If the button doesn't work, copy this URL: <span style="color:#2563eb;">${opts.reset_url}</span>
+    </p>
+  `
+  await send(recipientEmail, 'Reset your ProqrIQ password', base('Password Reset', body))
+}
+
 // ── Quote submitted (to CEO / admin) ─────────────────────────────────────────
 
 export async function sendQuoteSubmittedEmail(
