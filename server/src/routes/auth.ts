@@ -1,10 +1,44 @@
 import { Router, Request, Response } from 'express'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import { OTP } from 'otplib'
-const totp = new OTP({ strategy: 'totp' })
 import QRCode from 'qrcode'
 import crypto from 'crypto'
+
+// ─── TOTP helpers (RFC 6238 / RFC 4226, no external lib needed) ──────────────
+function base32Encode(buf: Buffer): string {
+  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+  let bits = 0, val = 0, out = ''
+  for (const b of buf) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += alpha[(val >>> (bits - 5)) & 31]; bits -= 5 } }
+  if (bits > 0) out += alpha[(val << (5 - bits)) & 31]
+  return out
+}
+function base32Decode(str: string): Buffer {
+  const alpha = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
+  str = str.toUpperCase().replace(/=+$/, '')
+  let bits = 0, val = 0
+  const out: number[] = []
+  for (const ch of str) { const idx = alpha.indexOf(ch); if (idx < 0) continue; val = (val << 5) | idx; bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 0xff); bits -= 8 } }
+  return Buffer.from(out)
+}
+function hotpToken(secret: string, counter: bigint): string {
+  const key = base32Decode(secret)
+  const msg = Buffer.alloc(8)
+  msg.writeBigUInt64BE(counter)
+  const hmac = crypto.createHmac('sha1', key).update(msg).digest()
+  const offset = hmac[hmac.length - 1] & 0x0f
+  const code = ((hmac[offset] & 0x7f) << 24) | (hmac[offset + 1] << 16) | (hmac[offset + 2] << 8) | hmac[offset + 3]
+  return String(code % 1_000_000).padStart(6, '0')
+}
+const totp = {
+  generateSecret: () => base32Encode(crypto.randomBytes(20)),
+  generate: (secret: string) => hotpToken(secret, BigInt(Math.floor(Date.now() / 30_000))),
+  verify: (secret: string, token: string) => {
+    const t = BigInt(Math.floor(Date.now() / 30_000))
+    return [t - 1n, t, t + 1n].some(c => hotpToken(secret, c) === token.replace(/\s/g, ''))
+  },
+  keyuri: (email: string, issuer: string, secret: string) =>
+    `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(email)}?secret=${secret}&issuer=${encodeURIComponent(issuer)}&algorithm=SHA1&digits=6&period=30`,
+}
 import {
   generateRegistrationOptions,
   verifyRegistrationResponse,
@@ -626,7 +660,7 @@ router.post('/2fa/verify', async (req: Request, res: Response) => {
     // Verify TOTP or backup code
     let verified = false
     if (code) {
-      verified = totp.verifySync({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret }).valid
+      verified = totp.verify((user as any).totp_secret, String(code).replace(/\s/g, ''))
     } else if (backup_code) {
       const stored: string[] = JSON.parse((user as any).totp_backup_codes ?? '[]')
       const hash = crypto.createHash('sha256').update(backup_code.trim().toUpperCase()).digest('hex')
@@ -658,7 +692,7 @@ router.post('/2fa/setup', requireAuth, async (req: Request, res: Response) => {
     if (!user) return res.status(404).json({ success: false, error: 'User not found' })
 
     const secret = totp.generateSecret()
-    const otpauthUrl = totp.generateURI({ issuer: 'ProqrIQ', label: user.email, secret })
+    const otpauthUrl = totp.keyuri(user.email, 'ProqrIQ', secret)
     const qrCodeDataUrl = await QRCode.toDataURL(otpauthUrl)
 
     // Store secret temporarily (not enabled yet — enabled on verify)
@@ -681,7 +715,7 @@ router.post('/2fa/enable', requireAuth, async (req: Request, res: Response) => {
     const [user] = await db.select().from(users).where(eq(users.id, userId))
     if (!user || !(user as any).totp_secret) return res.status(400).json({ success: false, error: 'Run /2fa/setup first' })
 
-    const verified = totp.verifySync({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret }).valid
+    const verified = totp.verify((user as any).totp_secret, String(code).replace(/\s/g, ''))
     if (!verified) return res.status(401).json({ success: false, error: 'Invalid code — check your authenticator app', error_code: 'TOTP_INVALID' })
 
     // Generate 8 single-use backup codes
@@ -737,7 +771,7 @@ router.post('/2fa/regenerate-backup', requireAuth, async (req: Request, res: Res
     const [user] = await db.select().from(users).where(eq(users.id, userId))
     if (!user || !(user as any).totp_enabled) return res.status(400).json({ success: false, error: '2FA not enabled' })
 
-    const verified = totp.verifySync({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret }).valid
+    const verified = totp.verify((user as any).totp_secret, String(code).replace(/\s/g, ''))
     if (!verified) return res.status(401).json({ success: false, error: 'Invalid code', error_code: 'TOTP_INVALID' })
 
     const rawCodes = Array.from({ length: 8 }, () =>
