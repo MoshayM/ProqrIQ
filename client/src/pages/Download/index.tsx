@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import {
-  Smartphone, Apple, Download, CheckCircle2, ExternalLink,
+  Smartphone, Apple, Download as DownloadIcon, CheckCircle2, ExternalLink,
   Shield, Zap, Wifi, Bell, ChevronRight, ArrowLeft,
 } from 'lucide-react'
 import { Logo } from '../../components/ui/logo'
@@ -67,7 +67,7 @@ function PlatformCard({
           rel="noopener noreferrer"
           className="flex items-center justify-center gap-2 w-full py-3 px-5 bg-[#1e2d4e] text-white text-sm font-semibold rounded-xl hover:bg-[#162244] transition-colors"
         >
-          <Download className="w-4 h-4" />
+          <DownloadIcon className="w-4 h-4" />
           {cta}
           <ExternalLink className="w-3.5 h-3.5 opacity-60" />
         </a>
