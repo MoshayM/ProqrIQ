@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
-import { authenticator } from 'otplib'
+import { OTP } from 'otplib'
+const totp = new OTP({ strategy: 'totp' })
 import QRCode from 'qrcode'
 import crypto from 'crypto'
 import {
@@ -625,7 +626,7 @@ router.post('/2fa/verify', async (req: Request, res: Response) => {
     // Verify TOTP or backup code
     let verified = false
     if (code) {
-      verified = authenticator.verify({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret })
+      verified = totp.verifySync({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret }).valid
     } else if (backup_code) {
       const stored: string[] = JSON.parse((user as any).totp_backup_codes ?? '[]')
       const hash = crypto.createHash('sha256').update(backup_code.trim().toUpperCase()).digest('hex')
@@ -656,8 +657,8 @@ router.post('/2fa/setup', requireAuth, async (req: Request, res: Response) => {
     const [user] = await db.select().from(users).where(eq(users.id, userId))
     if (!user) return res.status(404).json({ success: false, error: 'User not found' })
 
-    const secret = authenticator.generateSecret()
-    const otpauthUrl = authenticator.keyuri(user.email, 'ProqrIQ', secret)
+    const secret = totp.generateSecret()
+    const otpauthUrl = totp.generateURI({ issuer: 'ProqrIQ', label: user.email, secret })
     const qrCodeDataUrl = await QRCode.toDataURL(otpauthUrl)
 
     // Store secret temporarily (not enabled yet — enabled on verify)
@@ -680,7 +681,7 @@ router.post('/2fa/enable', requireAuth, async (req: Request, res: Response) => {
     const [user] = await db.select().from(users).where(eq(users.id, userId))
     if (!user || !(user as any).totp_secret) return res.status(400).json({ success: false, error: 'Run /2fa/setup first' })
 
-    const verified = authenticator.verify({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret })
+    const verified = totp.verifySync({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret }).valid
     if (!verified) return res.status(401).json({ success: false, error: 'Invalid code — check your authenticator app', error_code: 'TOTP_INVALID' })
 
     // Generate 8 single-use backup codes
@@ -736,7 +737,7 @@ router.post('/2fa/regenerate-backup', requireAuth, async (req: Request, res: Res
     const [user] = await db.select().from(users).where(eq(users.id, userId))
     if (!user || !(user as any).totp_enabled) return res.status(400).json({ success: false, error: '2FA not enabled' })
 
-    const verified = authenticator.verify({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret })
+    const verified = totp.verifySync({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret }).valid
     if (!verified) return res.status(401).json({ success: false, error: 'Invalid code', error_code: 'TOTP_INVALID' })
 
     const rawCodes = Array.from({ length: 8 }, () =>

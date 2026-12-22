@@ -1287,7 +1287,7 @@ router.get('/portal/:token', async (req: Request, res: Response) => {
     const categories = ['material', 'manufacturing', 'special_direct', 'overheads'] as const
     const categoryTotals = categories.map(cat => ({
       category: cat,
-      our_total_eur: lines.filter(l => l.category === cat).reduce((s, l) => s + (l.value_eur ?? 0), 0),
+      our_total_eur: lines.filter(l => l.category === cat).reduce((s, l) => s + (l.cost_eur ?? 0), 0),
     }))
 
     return res.json({
