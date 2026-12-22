@@ -411,6 +411,81 @@ app.post('/api/cron/expiry-reminders', async (req: Request, res: Response) => {
   }
 })
 
+// ─── Vercel cron: weekly digest (runs every Monday at 07:00 UTC) ───────────────
+app.post('/api/cron/weekly-digest', async (req: Request, res: Response) => {
+  const authHeader = req.headers.authorization
+  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+    res.status(401).json({ error: 'Unauthorized' }); return
+  }
+  try {
+    const { db }                       = await import('./db')
+    const { quotations, users, parts, costingBatches } = await import('./db/schema')
+    const { isNull, gte, sum, eq, or } = await import('drizzle-orm')
+    const { sendWeeklyDigestEmail }    = await import('./services/email')
+
+    const weekAgo = new Date(Date.now() - 7 * 86_400_000).toISOString()
+    const in7Days = new Date(Date.now() + 7 * 86_400_000).toISOString()
+    const in29Days = new Date(Date.now() - 23 * 86_400_000).toISOString()
+
+    // Pending CEO approvals
+    const pending = await db.select({ id: quotations.id }).from(quotations)
+      .where(isNull(quotations.deleted_at))
+    const pendingApprovals = pending.filter((q: any) => (q as any).status === 'pending_approval').length
+
+    // Errored batches in last 7 days
+    const batches = await db.select({ status: costingBatches.status, created_at: costingBatches.created_at })
+      .from(costingBatches).where(isNull(costingBatches.deleted_at))
+    const erroredBatches = batches.filter((b: any) => b.status === 'completed_with_errors' || b.status === 'failed').length
+
+    // Quotes expiring in 7 days
+    const allQ = await db.select({ id: quotations.id, created_at: quotations.created_at }).from(quotations).where(isNull(quotations.deleted_at))
+    const expiringQuotes = allQ.filter((q: any) => q.created_at >= in29Days).length
+
+    // New quotes this week + total cost
+    const thisWeek = await db.select({
+      id:              quotations.id,
+      created_at:      quotations.created_at,
+      overall_cost_eur: quotations.overall_cost_eur,
+      part_id:         quotations.part_id,
+    }).from(quotations).where(isNull(quotations.deleted_at))
+    const newThisWeek = thisWeek.filter((q: any) => q.created_at >= weekAgo)
+    const newQuotesThisWeek = newThisWeek.length
+    const totalCostEur = newThisWeek.reduce((s: number, q: any) => s + (q.overall_cost_eur ?? 0), 0)
+
+    // Top 5 by cost this week
+    const topRaw = newThisWeek
+      .filter((q: any) => (q.overall_cost_eur ?? 0) > 0)
+      .sort((a: any, b: any) => (b.overall_cost_eur ?? 0) - (a.overall_cost_eur ?? 0))
+      .slice(0, 5)
+    const topItems: Array<{ part_name: string; cost_eur: number }> = []
+    for (const q of topRaw) {
+      if (q.part_id) {
+        const [p] = await db.select({ part_name: parts.part_name }).from(parts).where(eq(parts.id, q.part_id))
+        if (p) topItems.push({ part_name: p.part_name, cost_eur: q.overall_cost_eur ?? 0 })
+      }
+    }
+
+    // Send to all admins and cost_analysts
+    const recipients = await db.select({ email: users.email }).from(users)
+      .where(isNull(users.deletion_scheduled_at))
+    const adminEmails = recipients
+      .filter((_: any) => true) // send to all active users — filter by role if needed
+      .map((u: any) => u.email).filter(Boolean)
+
+    let sent = 0
+    for (const email of adminEmails) {
+      await sendWeeklyDigestEmail(email, { pendingApprovals, erroredBatches, expiringQuotes, newQuotesThisWeek, totalCostEur, topItems })
+        .catch((e: unknown) => console.error('[cron] digest email failed:', e))
+      sent++
+    }
+
+    res.json({ success: true, sent })
+  } catch (err) {
+    console.error('[Cron] weekly-digest failed', err)
+    res.status(500).json({ error: (err as Error).message })
+  }
+})
+
 // Standalone assumptions confirm route
 app.patch('/api/assumptions/:id/confirm', (req, res, next) => {
   // Forward to quotations router by re-pathing

@@ -40,6 +40,9 @@ import SharedQuote from './pages/SharedQuote'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import Download from './pages/Download'
+import TwoFactorVerify from './pages/TwoFactorVerify'
+import QuoteCompare from './pages/QuoteCompare'
+import SupplierPortal from './pages/SupplierPortal'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -118,6 +121,10 @@ function AppRoutes() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password"  element={<ResetPassword />} />
       <Route path="/download"        element={<Download />} />
+      <Route path="/2fa"             element={<TwoFactorVerify />} />
+      <Route path="/supplier-portal/:token" element={<SupplierPortal />} />
+
+      <Route path="/quotes/compare"  element={<ProtectedLayout><QuoteCompare /></ProtectedLayout>} />
       <Route path="/terms"    element={<Terms />} />
       <Route path="/privacy"  element={<Privacy />} />
       <Route path="/protect"  element={<Protect />} />

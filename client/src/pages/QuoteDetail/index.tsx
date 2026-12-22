@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   ArrowLeft, CheckCircle, XCircle, Send, Archive, RotateCcw, Download, FileText, Loader2,
-  Clock, RefreshCw, Share2, Copy, X, Copy as CloneIcon, MessageSquare, Eye as ViewIcon,
+  Clock, RefreshCw, Share2, Copy, X, Copy as CloneIcon, MessageSquare, Eye as ViewIcon, Link2,
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { exportQuoteToPDF } from '../../services/pdfExport'
@@ -193,6 +193,8 @@ export default function QuoteDetail() {
   const [isSharing, setIsSharing]           = useState(false)
   const [isCloning, setIsCloning]           = useState(false)
   const [showDrawing, setShowDrawing]       = useState(false)
+  const [portalLink, setPortalLink]         = useState<string | null>(null)
+  const [isCreatingPortal, setIsCreatingPortal] = useState(false)
 
   const downloadAnchorRef = useRef<HTMLAnchorElement>(null)
 
@@ -325,6 +327,23 @@ export default function QuoteDetail() {
       navigate(`/quotes/${newId}`)
     } catch { toast.error('Failed to clone quote') }
     finally { setIsCloning(false) }
+  }
+
+  async function handleCreatePortal() {
+    if (!id) return
+    setIsCreatingPortal(true)
+    try {
+      const sqData = await api.suppliers.forQuote(id) as any[]
+      if (!sqData || sqData.length === 0) {
+        toast.error('No supplier quote found for this quote. Create a supplier quote first.')
+        return
+      }
+      const sq = sqData[0]
+      const { portal_url } = await api.suppliers.createPortal(sq.id, 7) as any
+      setPortalLink(portal_url)
+    } catch (err: any) {
+      toast.error(err?.message ?? 'Could not create portal link')
+    } finally { setIsCreatingPortal(false) }
   }
 
   async function handleShare() {
@@ -486,8 +505,26 @@ export default function QuoteDetail() {
               Share
             </Button>
           )}
+          <Button variant="ghost" size="sm" onClick={handleCreatePortal} loading={isCreatingPortal} iconLeft={!isCreatingPortal ? <Link2 className="h-4 w-4" /> : undefined} title="Generate a supplier portal link">
+            Supplier Portal
+          </Button>
         </div>
       </motion.div>
+
+      {/* Supplier portal link banner */}
+      {portalLink && (
+        <div className="flex items-center gap-3 px-4 py-3 bg-blue-50 border border-blue-200 rounded-xl text-sm">
+          <Link2 className="w-4 h-4 text-blue-600 flex-shrink-0" />
+          <span className="text-blue-700 font-medium">Portal link ready · valid 7 days</span>
+          <code className="flex-1 truncate text-xs font-mono text-blue-700 bg-blue-100 px-2 py-1 rounded">{portalLink}</code>
+          <button onClick={() => { navigator.clipboard.writeText(portalLink); toast.success('Portal link copied!') }} className="flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-900 flex-shrink-0">
+            <Copy className="w-3.5 h-3.5" /> Copy
+          </button>
+          <button onClick={() => setPortalLink(null)} className="text-blue-500 hover:text-blue-700 flex-shrink-0">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Share link banner */}
       {shareLink && (

@@ -27,6 +27,9 @@ export const users = sqliteTable('users', {
   last_login:             text('last_login'),
   deletion_scheduled_at:  text('deletion_scheduled_at'),
   payg_credits:           integer('payg_credits').default(0),
+  totp_secret:            text('totp_secret'),
+  totp_enabled:           integer('totp_enabled', { mode: 'boolean' }).notNull().default(false),
+  totp_backup_codes:      text('totp_backup_codes'),   // JSON array of hashed backup codes
 })
 
 // ─── parts ────────────────────────────────────────────────────────────────────
@@ -585,6 +588,9 @@ export const supplierQuotes = sqliteTable('supplier_quotes', {
   raw_text:              text('raw_text'),
   notes:                 text('notes'),
   is_active:             integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  portal_token:          text('portal_token'),
+  portal_expires_at:     text('portal_expires_at'),
+  portal_submitted_at:   text('portal_submitted_at'),
   created_by:            text('created_by').references(() => users.id),
   created_at:            text('created_at').$defaultFn(() => new Date().toISOString()),
   updated_at:            text('updated_at').$defaultFn(() => new Date().toISOString()),

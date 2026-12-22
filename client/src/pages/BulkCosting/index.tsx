@@ -25,6 +25,7 @@ import { cn } from '../../lib/utils'
 import { usePageTitle } from '../../hooks/usePageTitle'
 import { UpgradeGate } from '../../components/ui/UpgradeGate'
 import { useSubscription } from '../../hooks/useSubscription'
+import { useBatchStream } from '../../hooks/useBatchStream'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -290,6 +291,9 @@ function BatchDetail({ id }: { id: string }) {
       return d.status === 'processing' || d.status === 'queued' ? 3000 : false
     },
   })
+
+  const streamActive = batch?.status === 'processing' || batch?.status === 'queued'
+  useBatchStream(id, () => { queryClient.invalidateQueries({ queryKey: ['batch', id] }) }, streamActive)
 
   const retryMut = useMutation({
     mutationFn: () => api.bulk.retry(id),

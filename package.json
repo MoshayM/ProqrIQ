@@ -24,5 +24,8 @@
     "concurrently": "^8.2.2",
     "drizzle-kit": "^0.27.0",
     "tsx": "^4.19.0"
+  },
+  "dependencies": {
+    "tweetsodium": "^0.0.4"
   }
 }

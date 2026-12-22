@@ -1074,4 +1074,37 @@ router.delete('/:id/comments/:cid', requireAuth, async (req: Request, res: Respo
   }
 })
 
+// ─── GET /compare?a=ID&b=ID — side-by-side comparison ────────────────────────
+router.get('/compare', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const { a, b } = req.query as { a?: string; b?: string }
+    if (!a || !b) return res.status(422).json({ success: false, error: 'a and b query params required' })
+    if (a === b)  return res.status(422).json({ success: false, error: 'a and b must be different quotes' })
+
+    const [qA, qB] = await Promise.all([
+      db.select().from(quotations).where(and(eq(quotations.id, a), isNull(quotations.deleted_at))).then(r => r[0]),
+      db.select().from(quotations).where(and(eq(quotations.id, b), isNull(quotations.deleted_at))).then(r => r[0]),
+    ])
+    if (!qA) return res.status(404).json({ success: false, error: `Quote ${a} not found` })
+    if (!qB) return res.status(404).json({ success: false, error: `Quote ${b} not found` })
+
+    const [linesA, linesB, partA, partB] = await Promise.all([
+      db.select().from(costLines).where(eq(costLines.quotation_id, a)),
+      db.select().from(costLines).where(eq(costLines.quotation_id, b)),
+      qA.part_id ? db.select().from(parts).where(eq(parts.id, qA.part_id)).then(r => r[0] ?? null) : null,
+      qB.part_id ? db.select().from(parts).where(eq(parts.id, qB.part_id)).then(r => r[0] ?? null) : null,
+    ])
+
+    return res.json({
+      success: true,
+      data: {
+        a: { ...qA, part: partA, cost_lines: linesA },
+        b: { ...qB, part: partB, cost_lines: linesB },
+      },
+    })
+  } catch (err) {
+    return res.status(500).json({ success: false, error: (err as Error).message })
+  }
+})
+
 export { router }

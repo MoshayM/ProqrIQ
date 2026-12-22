@@ -8,7 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   Camera, Eye, EyeOff, Check, BookOpen, Globe, Users, Info, Plus, X, Loader2, LogOut,
-  CreditCard, Trash2, AlertTriangle, ShieldAlert, RotateCcw, Clock, BarChart3,
+  CreditCard, Trash2, AlertTriangle, ShieldAlert, RotateCcw, Clock, BarChart3, ShieldCheck,
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { api, extractApiError } from '../../lib/api'
@@ -24,6 +24,7 @@ import AdminAnalytics from '../AdminAnalytics'
 import { UpgradeGate } from '../../components/ui/UpgradeGate'
 import { PlanBadge } from '../../components/ui/PlanBadge'
 import { useSubscription } from '../../hooks/useSubscription'
+import TwoFactorTab from './TwoFactorTab'
 
 const ADMIN_ROLES = ['admin', 'ceo', 'developer', 'owner']
 
@@ -926,6 +927,7 @@ export default function Account() {
   const tabs = [
     { id: 'profile',  label: 'Profile',        icon: null },
     { id: 'activity', label: 'Activity',        icon: Clock },
+    { id: 'security', label: 'Security',        icon: ShieldCheck },
     ...(!isBypassRole ? [{ id: 'billing', label: 'Plans & Billing', icon: CreditCard }] : []),
     ...(isAdmin ? [
       { id: 'kb',        label: 'Knowledge Base', icon: BookOpen },
@@ -978,6 +980,7 @@ export default function Account() {
       <div className={activeTab === 'profile' ? 'max-w-2xl mx-auto p-8' : ''}>
         {activeTab === 'profile'    && <ProfileTab />}
         {activeTab === 'activity'   && <ActivityTab />}
+        {activeTab === 'security'   && <TwoFactorTab />}
         {activeTab === 'billing'    && <Billing />}
         {activeTab === 'kb'         && isAdmin && <UpgradeGate requiredPlan="organization" feature="Knowledge Base Manager"><KBManager /></UpgradeGate>}
         {activeTab === 'rates'      && isAdmin && <UpgradeGate requiredPlan="organization" feature="Regional Rates"><RegionalRates /></UpgradeGate>}

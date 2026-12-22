@@ -47,6 +47,14 @@ export const api = {
     logout:        ()                                => client.post('/auth/logout').then(d),
     forgotPassword: (email: string)                 => client.post('/auth/forgot-password', { email }).then(d),
     resetPassword:  (token: string, password: string) => client.post('/auth/reset-password', { token, password }).then(d),
+    totp: {
+      verify:     (temp_token: string, code?: string, backup_code?: string) =>
+        client.post('/auth/2fa/verify', { temp_token, code, backup_code }).then(d),
+      setup:      ()                        => client.post('/auth/2fa/setup').then(d),
+      enable:     (code: string)            => client.post('/auth/2fa/enable', { code }).then(d),
+      disable:    (password: string)        => client.post('/auth/2fa/disable', { password }).then(d),
+      regenBackup:(code: string)            => client.post('/auth/2fa/regenerate-backup', { code }).then(d),
+    },
     updateProfile: (data: unknown)                   => client.patch('/auth/profile', data).then(d),
     changePassword:(data: unknown)                   => client.patch('/auth/password', data).then(d),
     uploadAvatar:       (formData: FormData)              => client.post('/auth/avatar', formData).then(d),
@@ -80,6 +88,7 @@ export const api = {
     versions:   (id: string)                       => client.get(`/quotations/${id}/versions`).then(d),
     exportExcel:(id: string)                       => client.get(`/quotations/${id}/export-excel`, { responseType: 'blob' }).then(r => r.data as Blob),
     clone:      (id: string)                       => client.post(`/quotations/${id}/clone`).then(d),
+    compare:    (a: string, b: string)             => client.get(`/quotations/compare?a=${a}&b=${b}`).then(d),
   },
   comments: {
     list:   (quoteId: string)                       => client.get(`/quotations/${quoteId}/comments`).then(d),
@@ -98,6 +107,7 @@ export const api = {
     confirm: (assumptionId: string, u?: unknown)  => client.patch(`/assumptions/${assumptionId}/confirm`, u).then(d),
   },
   bulk: {
+    streamUrl:  (id: string) => `${client.defaults.baseURL}/bulk-batches/${id}/stream`,
     create:     (data: FormData | unknown)         => client.post('/bulk-batches', data).then(d),
     list:       (params?: Record<string, unknown>) => client.get('/bulk-batches', { params }).then(pl),
     get:        (id: string)                       => client.get(`/bulk-batches/${id}`).then(d),
@@ -194,6 +204,10 @@ export const api = {
     createQuote:    (body: unknown)             => client.post('/suppliers/quote', body).then(d),
     updateQuote:    (id: string, body: unknown) => client.patch(`/suppliers/quote/${id}`, body).then(d),
     deleteQuote:    (id: string)                => client.delete(`/suppliers/quote/${id}`).then(d),
+    createPortal:   (supplier_quote_id: string, ttl_days?: number) =>
+      client.post('/suppliers/portal/create', { supplier_quote_id, ttl_days }).then(d),
+    getPortal:      (token: string)             => client.get(`/suppliers/portal/${token}`).then(d),
+    submitPortal:   (token: string, body: unknown) => client.post(`/suppliers/portal/${token}/submit`, body).then(d),
     suggest:        (body: unknown)             => client.post('/suppliers/suggest', body).then(d),
     extractQuote:   (body: unknown)             => client.post('/suppliers/extract-quote', body).then(d),
     compare:        (body: unknown)             => client.post('/suppliers/compare', body).then(d),

@@ -324,3 +324,62 @@ export async function sendBatchFailedEmail(
   `
   await send(recipientEmail, `[ProqrIQ] Batch "${name}" failed`, base('Batch Failed', body))
 }
+
+// ── Weekly digest (to admins/managers every Monday 07:00 UTC) ─────────────────
+
+export interface WeeklyDigestData {
+  pendingApprovals: number
+  erroredBatches:   number
+  expiringQuotes:   number
+  newQuotesThisWeek: number
+  totalCostEur:     number
+  topItems: Array<{ part_name: string; cost_eur: number }>
+}
+
+export async function sendWeeklyDigestEmail(
+  recipientEmail: string,
+  data: WeeklyDigestData,
+): Promise<void> {
+  const fmt = (n: number) => n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+  const alertRow = (count: number, label: string, href: string, color: string) =>
+    count > 0
+      ? `<tr>
+          <td style="padding:10px 0;border-bottom:1px solid #e5e8ef;">
+            <span style="display:inline-block;min-width:32px;text-align:center;padding:2px 8px;background:${color};color:white;border-radius:9999px;font-size:12px;font-weight:700;">${count}</span>
+            &nbsp;<a href="${APP_URL}${href}" style="color:#1e2d4e;font-size:14px;text-decoration:none;">${label}</a>
+          </td>
+        </tr>`
+      : ''
+
+  const topItemsHtml = data.topItems.length
+    ? `<h3 style="margin:24px 0 8px;font-size:14px;color:#0f1729;">Top quotes this week</h3>
+       <table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;">
+         ${data.topItems.map(i => `<tr>
+           <td style="padding:7px 0;border-bottom:1px solid #e5e8ef;font-size:13px;color:#4a5568;">${i.part_name}</td>
+           <td style="padding:7px 0;border-bottom:1px solid #e5e8ef;font-size:13px;color:#0f1729;font-family:monospace;text-align:right;">€${fmt(i.cost_eur)}</td>
+         </tr>`).join('')}
+       </table>`
+    : ''
+
+  const body = `
+    <h2 style="margin:0 0 4px;font-size:20px;color:#0f1729;">Your weekly ProqrIQ summary</h2>
+    <p style="margin:0 0 20px;font-size:14px;color:#9aa3b2;">Here's what needs your attention this week.</p>
+
+    <table cellpadding="0" cellspacing="0" style="width:100%;margin-bottom:4px;">
+      ${alertRow(data.pendingApprovals, `quote${data.pendingApprovals !== 1 ? 's' : ''} pending CEO approval`, '/quotes', '#d97706')}
+      ${alertRow(data.erroredBatches,   `batch${data.erroredBatches !== 1 ? 'es' : ''} with errors`, '/bulk', '#dc2626')}
+      ${alertRow(data.expiringQuotes,   `quote${data.expiringQuotes !== 1 ? 's' : ''} expiring in 7 days`, '/quotes', '#7c3aed')}
+    </table>
+
+    <table cellpadding="0" cellspacing="0" style="width:100%;margin-top:20px;">
+      ${metaRow('New quotes this week', String(data.newQuotesThisWeek))}
+      ${metaRow('Total costed value', `€${fmt(data.totalCostEur)}`)}
+    </table>
+
+    ${topItemsHtml}
+
+    ${ctaButton('Go to Dashboard →', `${APP_URL}/dashboard`)}
+  `
+  await send(recipientEmail, '[ProqrIQ] Your weekly summary', base('Weekly Summary', body))
+}

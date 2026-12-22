@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express'
 import { requireAuth, requireRole } from '../middleware/auth'
 import { requirePlan } from '../middleware/plan'
+import { batchBus } from '../services/batchEvents'
 import { bulkDrawingUpload, saveUploadedFile, spreadsheetUpload } from '../middleware/upload'
 import ExcelJS from 'exceljs'
 import path from 'path'
@@ -975,6 +976,29 @@ router.patch('/:id/items/:itemId', validate(itemEditSchema), async (req: Request
     console.error('Edit batch item error:', err)
     return res.status(500).json({ success: false, error: 'Internal server error' })
   }
+})
+
+// ─── GET /:id/stream — SSE real-time batch progress ───────────────────────────
+router.get('/:id/stream', requireAuth, (req: Request, res: Response) => {
+  const { id } = req.params
+
+  res.setHeader('Content-Type', 'text/event-stream')
+  res.setHeader('Cache-Control', 'no-cache')
+  res.setHeader('Connection', 'keep-alive')
+  res.setHeader('X-Accel-Buffering', 'no')
+  res.flushHeaders()
+
+  const send = (data: unknown) => res.write(`data: ${JSON.stringify(data)}\n\n`)
+
+  send({ type: 'connected', batchId: id })
+
+  const handler = (evt: unknown) => send(evt)
+  batchBus.on(`batch:${id}`, handler)
+
+  req.on('close', () => {
+    batchBus.off(`batch:${id}`, handler)
+    res.end()
+  })
 })
 
 export { router }

@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { toast } from 'sonner'
 import {
   Plus, Search, Eye, Send, CheckCircle, XCircle, Archive, RotateCcw, Loader2, FileText,
-  ChevronLeft, ChevronRight, SlidersHorizontal, PlayCircle,
+  ChevronLeft, ChevronRight, SlidersHorizontal, PlayCircle, GitCompare,
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { useAuth } from '../../hooks/useAuth'
@@ -106,6 +106,15 @@ export default function AllQuotes() {
   const [currentPage, setCurrentPage]  = useState(1)
   const [showFilters, setShowFilters]  = useState(false)
   const [mutating, setMutating]        = useState<Set<string>>(new Set())
+  const [compareSet, setCompareSet]    = useState<Set<string>>(new Set())
+
+  function toggleCompare(id: string) {
+    setCompareSet(prev => {
+      const next = new Set(prev)
+      if (next.has(id)) { next.delete(id) } else if (next.size < 2) { next.add(id) }
+      return next
+    })
+  }
 
   function markMutating(id: string)   { setMutating(p => new Set(p).add(id)) }
   function unmarkMutating(id: string) { setMutating(p => { const n = new Set(p); n.delete(id); return n }) }
@@ -177,9 +186,23 @@ export default function AllQuotes() {
             <p className="text-sm text-[#9aa3b2] mt-0.5">{filteredQuotes.length} quote{filteredQuotes.length !== 1 ? 's' : ''}</p>
           )}
         </div>
-        <Button onClick={() => navigate('/quotes/new')} iconLeft={<Plus className="w-4 h-4" />} className="flex-shrink-0">
-          New Quote
-        </Button>
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {compareSet.size === 2 && (
+            <Button
+              variant="secondary"
+              onClick={() => { const [a, b] = [...compareSet]; navigate(`/quotes/compare?a=${a}&b=${b}`) }}
+              iconLeft={<GitCompare className="w-4 h-4" />}
+            >
+              Compare
+            </Button>
+          )}
+          {compareSet.size === 1 && (
+            <span className="text-xs text-[#9aa3b2] hidden sm:block">Select one more to compare</span>
+          )}
+          <Button onClick={() => navigate('/quotes/new')} iconLeft={<Plus className="w-4 h-4" />}>
+            New Quote
+          </Button>
+        </div>
       </motion.div>
 
       {/* Filter bar */}
@@ -352,6 +375,7 @@ export default function AllQuotes() {
               <table className="min-w-full divide-y divide-[#e5e8ef]">
                 <thead className="bg-surface-2">
                   <tr>
+                    <th className="pl-4 pr-2 py-3 w-8" />
                     {['Part Name', 'Part No', 'Type', 'Status', 'Confidence', 'Cost (EUR)', 'Created', ''].map(col => (
                       <th key={col} className="px-4 py-3 text-left text-xs font-semibold text-[#9aa3b2] uppercase tracking-wider whitespace-nowrap">
                         {col}
@@ -370,6 +394,17 @@ export default function AllQuotes() {
 
                     return (
                       <tr key={quote.id} className="hover:bg-surface-2 transition-colors group">
+                        {/* Compare checkbox */}
+                        <td className="pl-4 pr-2 py-3.5">
+                          <input
+                            type="checkbox"
+                            checked={compareSet.has(quote.id)}
+                            onChange={() => toggleCompare(quote.id)}
+                            disabled={compareSet.size === 2 && !compareSet.has(quote.id)}
+                            title="Select for comparison"
+                            className="w-3.5 h-3.5 rounded accent-navy cursor-pointer disabled:opacity-30"
+                          />
+                        </td>
                         {/* Part Name */}
                         <td className="px-4 py-3.5 max-w-[200px]">
                           <p className="text-sm font-medium text-[#0f1729] truncate">{quote.part?.name ?? '—'}</p>

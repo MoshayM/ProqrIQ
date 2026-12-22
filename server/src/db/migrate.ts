@@ -376,4 +376,15 @@ export async function runMigrations(client: Client): Promise<void> {
       deleted_at   TEXT
     )`)
   await exec(client, `CREATE INDEX IF NOT EXISTS idx_qc_quotation ON quote_comments(quotation_id)`)
+
+  // TOTP 2FA columns on users
+  await exec(client, `ALTER TABLE users ADD COLUMN totp_secret TEXT`)
+  await exec(client, `ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0`)
+  await exec(client, `ALTER TABLE users ADD COLUMN totp_backup_codes TEXT`)
+
+  // Supplier portal columns on supplier_quotes
+  await exec(client, `ALTER TABLE supplier_quotes ADD COLUMN portal_token TEXT`)
+  await exec(client, `ALTER TABLE supplier_quotes ADD COLUMN portal_expires_at TEXT`)
+  await exec(client, `ALTER TABLE supplier_quotes ADD COLUMN portal_submitted_at TEXT`)
+  await exec(client, `CREATE UNIQUE INDEX IF NOT EXISTS idx_sq_portal_token ON supplier_quotes(portal_token)`)
 }

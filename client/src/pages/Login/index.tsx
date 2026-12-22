@@ -90,6 +90,13 @@ export default function Login() {
     setSubmitError(null)
     try {
       const res = await api.auth.login(data.email, data.password)
+
+      // 2FA required — redirect to verify step with temp token
+      if (res.requires_2fa) {
+        navigate('/2fa', { state: { temp_token: res.temp_token }, replace: true })
+        return
+      }
+
       const { token, user } = res
       localStorage.setItem('aq_token', token)
 

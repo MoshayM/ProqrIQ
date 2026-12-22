@@ -1,6 +1,9 @@
 import { Router, Request, Response } from 'express'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
+import { authenticator } from 'otplib'
+import QRCode from 'qrcode'
+import crypto from 'crypto'
 import {
   generateRegistrationOptions,
   verifyRegistrationResponse,
@@ -144,6 +147,13 @@ router.post('/login', async (req: Request, res: Response) => {
 
     const valid = await bcrypt.compare(password, user.password_hash)
     if (!valid) return res.status(401).json({ success: false, error: 'Invalid email or password', error_code: 'AUTH_INVALID' })
+
+    // If TOTP is enabled, return a short-lived temp token and require 2FA step
+    if ((user as any).totp_enabled) {
+      const tempToken = jwt.sign({ id: user.id, totp_pending: true }, JWT_SECRET, { expiresIn: '5m' })
+      return res.json({ success: true, data: { requires_2fa: true, temp_token: tempToken } })
+    }
+
     await db.update(users).set({ last_login: new Date().toISOString() }).where(eq(users.id, user.id))
     const token = issueToken(user)
     setAuthCookie(res, token)
@@ -591,6 +601,153 @@ router.post('/reset-password', async (req: Request, res: Response) => {
     return res.json({ success: true })
   } catch (err) {
     console.error('Reset-password error:', err)
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+// ─── TOTP 2FA routes ──────────────────────────────────────────────────────────
+
+// POST /auth/2fa/verify — complete login with TOTP code (uses temp_token)
+router.post('/2fa/verify', async (req: Request, res: Response) => {
+  try {
+    const { temp_token, code, backup_code } = req.body
+    if (!temp_token) return res.status(422).json({ success: false, error: 'temp_token required' })
+
+    let payload: any
+    try { payload = jwt.verify(temp_token, JWT_SECRET) } catch {
+      return res.status(401).json({ success: false, error: 'Invalid or expired temp token', error_code: 'AUTH_INVALID' })
+    }
+    if (!payload.totp_pending) return res.status(401).json({ success: false, error: 'Invalid temp token', error_code: 'AUTH_INVALID' })
+
+    const [user] = await db.select().from(users).where(eq(users.id, payload.id))
+    if (!user || !(user as any).totp_enabled) return res.status(401).json({ success: false, error: 'User not found', error_code: 'AUTH_INVALID' })
+
+    // Verify TOTP or backup code
+    let verified = false
+    if (code) {
+      verified = authenticator.verify({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret })
+    } else if (backup_code) {
+      const stored: string[] = JSON.parse((user as any).totp_backup_codes ?? '[]')
+      const hash = crypto.createHash('sha256').update(backup_code.trim().toUpperCase()).digest('hex')
+      const idx = stored.indexOf(hash)
+      if (idx !== -1) {
+        verified = true
+        stored.splice(idx, 1)
+        await db.update(users).set({ totp_backup_codes: JSON.stringify(stored) } as any).where(eq(users.id, user.id))
+      }
+    }
+    if (!verified) return res.status(401).json({ success: false, error: 'Invalid code', error_code: 'TOTP_INVALID' })
+
+    await db.update(users).set({ last_login: new Date().toISOString() }).where(eq(users.id, user.id))
+    const token = issueToken(user)
+    setAuthCookie(res, token)
+    const { password_hash: _ph, ...profile } = user
+    return res.json({ success: true, data: { token, user: profile } })
+  } catch (err) {
+    console.error('2fa/verify error:', err)
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+// POST /auth/2fa/setup — generate TOTP secret + QR code (requireAuth, not yet enabled)
+router.post('/2fa/setup', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user.id
+    const [user] = await db.select().from(users).where(eq(users.id, userId))
+    if (!user) return res.status(404).json({ success: false, error: 'User not found' })
+
+    const secret = authenticator.generateSecret()
+    const otpauthUrl = authenticator.keyuri(user.email, 'ProqrIQ', secret)
+    const qrCodeDataUrl = await QRCode.toDataURL(otpauthUrl)
+
+    // Store secret temporarily (not enabled yet — enabled on verify)
+    await db.update(users).set({ totp_secret: secret } as any).where(eq(users.id, userId))
+
+    return res.json({ success: true, data: { secret, qr_code: qrCodeDataUrl, otpauth_url: otpauthUrl } })
+  } catch (err) {
+    console.error('2fa/setup error:', err)
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+// POST /auth/2fa/enable — verify token and activate TOTP
+router.post('/2fa/enable', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user.id
+    const { code } = req.body
+    if (!code) return res.status(422).json({ success: false, error: 'code required' })
+
+    const [user] = await db.select().from(users).where(eq(users.id, userId))
+    if (!user || !(user as any).totp_secret) return res.status(400).json({ success: false, error: 'Run /2fa/setup first' })
+
+    const verified = authenticator.verify({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret })
+    if (!verified) return res.status(401).json({ success: false, error: 'Invalid code — check your authenticator app', error_code: 'TOTP_INVALID' })
+
+    // Generate 8 single-use backup codes
+    const rawCodes = Array.from({ length: 8 }, () =>
+      crypto.randomBytes(4).toString('hex').toUpperCase().match(/.{4}/g)!.join('-'),
+    )
+    const hashed = rawCodes.map(c => crypto.createHash('sha256').update(c).digest('hex'))
+
+    await db.update(users).set({
+      totp_enabled: true as any,
+      totp_backup_codes: JSON.stringify(hashed),
+    } as any).where(eq(users.id, userId))
+
+    await db.insert(auditLog).values({ user_id: userId, action: '2fa_enabled', entity_type: 'user', entity_id: userId })
+
+    return res.json({ success: true, data: { backup_codes: rawCodes } })
+  } catch (err) {
+    console.error('2fa/enable error:', err)
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+// POST /auth/2fa/disable — disable TOTP (requires password confirmation)
+router.post('/2fa/disable', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user.id
+    const { password } = req.body
+    if (!password) return res.status(422).json({ success: false, error: 'password required' })
+
+    const [user] = await db.select().from(users).where(eq(users.id, userId))
+    if (!user) return res.status(404).json({ success: false, error: 'User not found' })
+
+    const valid = await bcrypt.compare(password, user.password_hash)
+    if (!valid) return res.status(401).json({ success: false, error: 'Incorrect password', error_code: 'AUTH_INVALID' })
+
+    await db.update(users).set({ totp_enabled: false as any, totp_secret: null, totp_backup_codes: null } as any).where(eq(users.id, userId))
+    await db.insert(auditLog).values({ user_id: userId, action: '2fa_disabled', entity_type: 'user', entity_id: userId })
+
+    return res.json({ success: true })
+  } catch (err) {
+    console.error('2fa/disable error:', err)
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+// POST /auth/2fa/regenerate-backup — generate new backup codes (requires TOTP code)
+router.post('/2fa/regenerate-backup', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user.id
+    const { code } = req.body
+    if (!code) return res.status(422).json({ success: false, error: 'code required' })
+
+    const [user] = await db.select().from(users).where(eq(users.id, userId))
+    if (!user || !(user as any).totp_enabled) return res.status(400).json({ success: false, error: '2FA not enabled' })
+
+    const verified = authenticator.verify({ token: String(code).replace(/\s/g, ''), secret: (user as any).totp_secret })
+    if (!verified) return res.status(401).json({ success: false, error: 'Invalid code', error_code: 'TOTP_INVALID' })
+
+    const rawCodes = Array.from({ length: 8 }, () =>
+      crypto.randomBytes(4).toString('hex').toUpperCase().match(/.{4}/g)!.join('-'),
+    )
+    const hashed = rawCodes.map(c => crypto.createHash('sha256').update(c).digest('hex'))
+    await db.update(users).set({ totp_backup_codes: JSON.stringify(hashed) } as any).where(eq(users.id, userId))
+
+    return res.json({ success: true, data: { backup_codes: rawCodes } })
+  } catch (err) {
+    console.error('2fa/regenerate-backup error:', err)
     return res.status(500).json({ success: false, error: 'Internal server error' })
   }
 })

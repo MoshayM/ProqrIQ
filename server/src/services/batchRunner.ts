@@ -5,6 +5,7 @@ import { notifyUsers, getUsersByRole } from './notifications'
 import { sendBatchCompleteEmail } from './email'
 import { users } from '../db/index'
 import { BULK_CONCURRENCY } from '../config'
+import { emitBatchProgress } from './batchEvents'
 
 import type { CostInput } from '../../../shared/types/ai'
 import type { SharedBatchParams } from '../../../shared/types/batch'
@@ -295,6 +296,9 @@ export async function runBatch(batchId: string): Promise<void> {
             })
             await bumpCounter(batchId, 'completed_items')
           }
+          // Emit SSE progress after each item
+          const cur = await db.query.costingBatches.findFirst({ where: eq(costingBatches.id, batchId) })
+          if (cur) emitBatchProgress({ batchId, type: 'item_done', completed: cur.completed_items, failed: cur.failed_items, total: cur.total_items, itemId: item.id, itemName: item.source_file_name ?? item.id })
         } catch (err: unknown) {
           const errMsg = err instanceof Error ? err.message : String(err)
           const httpStatus = (err as { status?: number })?.status
@@ -323,6 +327,8 @@ export async function runBatch(batchId: string): Promise<void> {
             error_message: userMessage,
           })
           await bumpCounter(batchId, 'failed_items')
+          const cur = await db.query.costingBatches.findFirst({ where: eq(costingBatches.id, batchId) })
+          if (cur) emitBatchProgress({ batchId, type: 'item_error', completed: cur.completed_items, failed: cur.failed_items, total: cur.total_items, itemId: item.id, error: (err as Error).message?.slice(0,100) })
         }
       }),
     )
@@ -371,6 +377,8 @@ export async function runBatch(batchId: string): Promise<void> {
     await setBatchStatus(batchId, finalStatus, {
       completed_at: new Date().toISOString(),
     })
+
+    emitBatchProgress({ batchId, type: finalStatus === 'failed' ? 'failed' : 'complete', completed, failed, total: allItems })
 
     // ── Notify batch creator ──────────────────────────────────────────────────
     if (finalBatch.created_by) {
