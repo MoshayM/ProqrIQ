@@ -287,6 +287,10 @@ export default function Landing() {
             transition={{ duration: 0.6, delay: 0.2 }}
             className="flex items-center gap-3"
           >
+            <Link to="/download"
+              className="text-[13px] font-medium text-[#4a5568] hover:text-[#1e2d4e] transition-colors hidden sm:block">
+              Mobile app
+            </Link>
             <Link to="/login"
               className="text-[13px] font-medium text-[#4a5568] hover:text-[#1e2d4e] transition-colors">
               Sign in
@@ -1226,6 +1230,7 @@ export default function Landing() {
             <div className="flex items-center gap-6 text-[12px] text-[#9aa3b2]">
               <Link to="/terms"   className="hover:text-[#4a5568] transition-colors">Terms</Link>
               <Link to="/privacy" className="hover:text-[#4a5568] transition-colors">Privacy</Link>
+              <Link to="/download" className="hover:text-[#4a5568] transition-colors">Mobile app</Link>
               <Link to="/login"   className="hover:text-[#4a5568] transition-colors">Sign in</Link>
               <Link to="/register" className="hover:text-[#4a5568] transition-colors">Get started</Link>
             </div>

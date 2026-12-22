@@ -1,0 +1,145 @@
+name: Build iOS IPA
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'client/**'
+      - '.github/workflows/build-ios.yml'
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    name: Build iOS IPA
+    runs-on: macos-latest
+
+    steps:
+      # ── 1. Checkout ────────────────────────────────────────────────────────
+      - uses: actions/checkout@v4
+
+      # ── 2. Node.js ─────────────────────────────────────────────────────────
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # ── 3. Install deps + build web ─────────────────────────────────────────
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build --workspace=client
+
+      # ── 4. Install CocoaPods ────────────────────────────────────────────────
+      - name: Install CocoaPods
+        run: sudo gem install cocoapods
+
+      # ── 5. Capacitor sync iOS ───────────────────────────────────────────────
+      - name: Capacitor sync iOS
+        working-directory: client
+        run: |
+          npx cap add ios || true
+          npx cap sync ios
+
+      # ── 6. Pod install ──────────────────────────────────────────────────────
+      - name: Pod install
+        working-directory: client/ios/App
+        run: pod install
+
+      # ── 7. Build unsigned IPA (no provisioning profile required) ───────────
+      - name: Build iOS archive
+        working-directory: client/ios/App
+        run: |
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -archivePath build/ProqrIQ.xcarchive \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+          || xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -archivePath build/ProqrIQ.xcarchive \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      # ── 8. Export IPA ───────────────────────────────────────────────────────
+      - name: Export IPA
+        working-directory: client/ios/App
+        run: |
+          cat > ExportOptions.plist << 'EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>development</string>
+            <key>compileBitcode</key><false/>
+            <key>signingStyle</key><string>manual</string>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath build/ProqrIQ.xcarchive \
+            -exportPath build/ipa \
+            -exportOptionsPlist ExportOptions.plist \
+            CODE_SIGNING_ALLOWED=NO || true
+          # Fallback: zip the .app from the archive
+          mkdir -p build/ipa
+          cd build/ProqrIQ.xcarchive/Products/Applications || true
+          if ls *.app 1>/dev/null 2>&1; then
+            mkdir -p ../../../../ipa/Payload
+            cp -r *.app ../../../../ipa/Payload/
+            cd ../../../../ipa
+            zip -r ProqrIQ.ipa Payload/
+          fi
+
+      # ── 9. Upload IPA ───────────────────────────────────────────────────────
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: proqriq-ios-ipa
+          path: |
+            client/ios/App/build/ipa/*.ipa
+          retention-days: 30
+
+      # ── 10. Create GitHub Release ──────────────────────────────────────────
+      - name: Create Release
+        if: github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-v${{ github.run_number }}
+          name: "ProqrIQ iOS v${{ github.run_number }}"
+          body: |
+            ## ProqrIQ iOS IPA
+
+            **Build:** ${{ github.run_number }}
+
+            ### Install (unsigned — requires side-loading)
+            This IPA is unsigned (no Apple Developer account). To install:
+
+            **Option A — AltStore:**
+            1. Install [AltStore](https://altstore.io) on your Mac/PC and iPhone
+            2. Open AltStore on your iPhone → tap **+** → select the `.ipa` file
+
+            **Option B — Sideloadly:**
+            1. Install [Sideloadly](https://sideloadly.io) on Mac/PC
+            2. Connect iPhone, drag the `.ipa` into Sideloadly, sign in with Apple ID → Start
+
+            **Option C — Apple TestFlight (recommended for teams):**
+            Requires an Apple Developer account ($99/yr) — contact your admin.
+
+            > The app connects to [proqriq.vercel.app](https://proqriq.vercel.app)
+          files: client/ios/App/build/ipa/*.ipa
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

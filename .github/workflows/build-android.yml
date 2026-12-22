@@ -1,0 +1,114 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'client/**'
+      - '.github/workflows/build-android.yml'
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      # ── 1. Checkout ────────────────────────────────────────────────────────
+      - uses: actions/checkout@v4
+
+      # ── 2. Node.js ─────────────────────────────────────────────────────────
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      # ── 3. Java 17 (required by Gradle) ────────────────────────────────────
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # ── 4. Install deps + build web ─────────────────────────────────────────
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build --workspace=client
+
+      # ── 5. Capacitor sync ───────────────────────────────────────────────────
+      - name: Capacitor sync Android
+        working-directory: client
+        run: |
+          npx cap add android || true
+          npx cap sync android
+
+      # ── 6. Set version from package.json ───────────────────────────────────
+      - name: Set version code
+        working-directory: client/android
+        run: |
+          VERSION=$(node -p "require('../package.json').version")
+          BUILD=$(echo $GITHUB_RUN_NUMBER)
+          echo "Version: $VERSION  Build: $BUILD"
+          sed -i "s/versionCode 1/versionCode $BUILD/" app/build.gradle
+          sed -i "s/versionName \"1.0\"/versionName \"$VERSION\"/" app/build.gradle
+
+      # ── 7. Make gradlew executable ──────────────────────────────────────────
+      - name: Make gradlew executable
+        working-directory: client/android
+        run: chmod +x gradlew
+
+      # ── 8. Build debug APK (no signing needed) ──────────────────────────────
+      - name: Build debug APK
+        working-directory: client/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      # ── 9. Build release APK (signed with debug keystore for now) ──────────
+      - name: Build release APK
+        working-directory: client/android
+        run: ./gradlew assembleRelease --no-daemon
+        continue-on-error: true
+
+      # ── 10. Rename + collect artifacts ─────────────────────────────────────
+      - name: Rename APK
+        run: |
+          mkdir -p artifacts
+          VERSION=$(node -p "require('./client/package.json').version")
+          cp client/android/app/build/outputs/apk/debug/app-debug.apk \
+             artifacts/ProqrIQ-${VERSION}-debug.apk || true
+          cp client/android/app/build/outputs/apk/release/app-release-unsigned.apk \
+             artifacts/ProqrIQ-${VERSION}-release-unsigned.apk 2>/dev/null || true
+          ls -lh artifacts/
+
+      # ── 11. Upload APK as artifact ──────────────────────────────────────────
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: proqriq-android-apk
+          path: artifacts/*.apk
+          retention-days: 30
+
+      # ── 12. Create GitHub Release on master push ───────────────────────────
+      - name: Create Release
+        if: github.ref == 'refs/heads/master'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-v${{ github.run_number }}
+          name: "ProqrIQ Android v${{ github.run_number }}"
+          body: |
+            ## ProqrIQ Android APK
+
+            **Build:** ${{ github.run_number }}
+            **Commit:** ${{ github.sha }}
+
+            ### Install
+            1. Download `ProqrIQ-*-debug.apk` below
+            2. On your Android device: **Settings → Security → Install unknown apps** → enable for your browser/Files app
+            3. Open the downloaded APK and tap **Install**
+
+            > The app connects to [proqriq.vercel.app](https://proqriq.vercel.app) — always runs the latest version.
+          files: artifacts/*.apk
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

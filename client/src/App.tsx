@@ -39,6 +39,7 @@ import ReportPreview from './pages/ReportPreview'
 import SharedQuote from './pages/SharedQuote'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
+import Download from './pages/Download'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -116,6 +117,7 @@ function AppRoutes() {
       <Route path="/pricing"        element={<Pricing />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password"  element={<ResetPassword />} />
+      <Route path="/download"        element={<Download />} />
       <Route path="/terms"    element={<Terms />} />
       <Route path="/privacy"  element={<Privacy />} />
       <Route path="/protect"  element={<Protect />} />
