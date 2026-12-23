@@ -22,7 +22,7 @@ jobs:
       # ── 2. Node.js ─────────────────────────────────────────────────────────
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       # ── 3. Java 21 (required by capacitor.build.gradle JavaVersion.VERSION_21)
@@ -46,23 +46,9 @@ jobs:
           echo "y" | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-35" "build-tools;35.0.0" 2>/dev/null || true
 
       # ── 7. Capacitor sync (copies web assets into existing android/ project) ─
-      # continue-on-error: cap uses server.url (loads from Vercel); Gradle can build without local assets
       - name: Capacitor sync Android
         working-directory: client
-        continue-on-error: true
         run: node ../node_modules/@capacitor/cli/bin/capacitor sync android
-
-      # ── 7b. Ensure required Android assets directories exist ────────────────
-      - name: Ensure Android asset dirs
-        run: |
-          mkdir -p client/android/app/src/main/assets/public
-          if [ ! -f client/android/app/src/main/assets/capacitor.config.json ]; then
-            echo '{"appId":"com.proqriq.app","appName":"ProqrIQ","bundledWebRuntime":false}' \
-              > client/android/app/src/main/assets/capacitor.config.json
-          fi
-          if [ ! -f client/android/app/src/main/assets/capacitor.plugins.json ]; then
-            echo '{"plugins":{}}' > client/android/app/src/main/assets/capacitor.plugins.json
-          fi
 
       # ── 7. Set version from package.json ───────────────────────────────────
       - name: Set version code
