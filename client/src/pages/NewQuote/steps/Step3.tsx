@@ -139,7 +139,7 @@ export default function Step3() {
 
   const onSubmit = async (values: FormValues) => {
     try {
-      await api.quotes.update(context.quotationId!, { production_params: values });
+      await api.quotes.update(context.quotationId!, values);
       context.setProductionParams(values);
       toast.success('Production parameters saved!');
       context.setStep(4);
