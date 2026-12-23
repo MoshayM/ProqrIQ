@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Download, FileDown, Send, AlertTriangle, Loader2 } from 'lucide-react';
+import { Download, FileDown, Send, AlertTriangle, Loader2, Pencil } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { exportQuoteToPDF } from '../../../services/pdfExport';
 import { useAuth } from '../../../hooks/useAuth';
 import { useSubscription } from '../../../hooks/useSubscription';
 import { useQuoteContext } from '../../../contexts/QuoteContext';
+import type { WizardStep } from '../../../contexts/QuoteContext';
 import { Button } from '../../../components/ui/button';
 import { Card, CardContent, CardHeader } from '../../../components/ui/card';
 import { Badge } from '../../../components/ui/badge';
@@ -39,6 +40,7 @@ export default function Step6() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { plan } = useSubscription();
+  const { setStep } = context;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -129,6 +131,16 @@ export default function Step6() {
   // Dimensions subfields from dimensions_json
   const dims = da?.dimensions_json ?? null;
 
+  const EditLink = ({ step, label }: { step: WizardStep; label: string }) => (
+    <button
+      onClick={() => setStep(step)}
+      className="inline-flex items-center gap-1 text-xs text-[#e85c1a] hover:text-[#c94d10] font-medium transition-colors"
+    >
+      <Pencil className="w-3 h-3" />
+      {label}
+    </button>
+  );
+
   return (
     <div className="space-y-6">
       <div>
@@ -160,7 +172,10 @@ export default function Step6() {
       {da && (
         <Card>
           <CardContent className="pt-6">
-            <h3 className="font-semibold text-[#1e2d4e] mb-4">Part Information</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold text-[#1e2d4e]">Part Information</h3>
+              <EditLink step={2} label="Edit Geometry" />
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-3 gap-x-6 text-sm">
               <div>
                 <span className="text-gray-500">Part Name</span>
@@ -232,7 +247,10 @@ export default function Step6() {
       {estimate && (
         <Card>
           <CardContent className="pt-6">
-            <h3 className="font-semibold text-[#1e2d4e] mb-4">Cost Breakdown</h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="font-semibold text-[#1e2d4e]">Cost Breakdown</h3>
+              <EditLink step={4} label="Re-estimate" />
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -309,7 +327,10 @@ export default function Step6() {
       {/* Supply Chain Route */}
       <Card>
         <CardContent className="pt-6">
-          <h3 className="font-semibold text-[#1e2d4e] mb-4">Supply Chain Route</h3>
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="font-semibold text-[#1e2d4e]">Supply Chain Route</h3>
+            <EditLink step={3} label="Edit Production" />
+          </div>
           <div className="flex items-center flex-wrap gap-2">
             <div className="px-3 py-1.5 rounded-lg border-2 border-green-500 bg-green-100 text-green-800 text-sm font-medium">
               Supplier

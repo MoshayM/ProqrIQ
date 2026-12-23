@@ -187,7 +187,11 @@ function NewQuoteInner() {
 
               return (
                 <React.Fragment key={step.number}>
-                  <div className="flex flex-col items-center">
+                  <div
+                    className={cn('flex flex-col items-center', isCompleted && 'cursor-pointer group')}
+                    onClick={isCompleted ? () => setStep(step.number as WizardStep) : undefined}
+                    title={isCompleted ? `Return to ${step.label}` : undefined}
+                  >
                     <motion.div
                       animate={{
                         scale: isActive ? 1.1 : 1,
@@ -199,6 +203,7 @@ function NewQuoteInner() {
                         'w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold border-2 transition-colors',
                         isFuture && 'text-[#9aa3b2]',
                         (isCompleted || isActive) && 'text-white',
+                        isCompleted && 'group-hover:opacity-80',
                       )}
                     >
                       {isCompleted ? (
@@ -210,7 +215,7 @@ function NewQuoteInner() {
                     <span className={cn(
                       'mt-1.5 text-xs whitespace-nowrap font-medium',
                       isActive    && 'text-brand',
-                      isCompleted && 'text-navy',
+                      isCompleted && 'text-navy group-hover:text-brand',
                       isFuture    && 'text-[#9aa3b2]',
                     )}>
                       {step.label}

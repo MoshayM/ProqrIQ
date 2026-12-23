@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Check, X, MessageSquare, Loader2, CheckCircle2 } from 'lucide-react';
+import { Check, X, MessageSquare, Loader2, CheckCircle2, ChevronLeft } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { useQuoteContext } from '../../../contexts/QuoteContext';
 import { Button } from '../../../components/ui/button';
@@ -99,9 +99,18 @@ export default function Step5() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-[#1e2d4e]">Assumptions & Value Engineering</h2>
-        <p className="text-gray-500 mt-1">Confirm AI assumptions and explore cost-saving opportunities.</p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-[#1e2d4e]">Assumptions & Value Engineering</h2>
+          <p className="text-gray-500 mt-1">Confirm AI assumptions and explore cost-saving opportunities.</p>
+        </div>
+        <button
+          onClick={() => context.setStep(4)}
+          className="inline-flex items-center gap-1 text-sm text-[#9aa3b2] hover:text-[#4a5568] font-medium transition-colors mt-1"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          Back to Estimate
+        </button>
       </div>
 
       {/* Assumptions */}
