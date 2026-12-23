@@ -8,37 +8,59 @@ import {
   CheckCircle2, Star, FileText, BarChart2, Sparkles,
   Download, Smartphone, Monitor, Share2, ExternalLink,
 } from 'lucide-react'
+import { DOWNLOADS, GH_RELEASES_PAGE, GH_API_RELEASES, type PlatformDownload } from '../../config/downloads'
 import { Logo, LogoMark } from '../../components/ui/logo'
 import { cn } from '../../lib/utils'
 import { useInstallPrompt } from '../../hooks/useInstallPrompt'
 
-// ── GitHub releases (for one-click downloads on landing page) ────────────────
-const GH_RELEASES = 'https://github.com/MoshayM/ProqrIQ/releases'
-const GH_API_URL  = 'https://api.github.com/repos/MoshayM/ProqrIQ/releases?per_page=20'
+// ── Live-latest downloads: seed from pinned config, upgrade via GitHub API ───
+// Config is always used first (no spinner, no empty state). The API fetch
+// silently upgrades to a newer build if one exists.
+type LiveDownloads = Record<'android' | 'ios' | 'windows', PlatformDownload>
 
-interface LandingRelease { android: string | null; ios: string | null; windows: string | null }
-
-function useLandingReleases() {
-  const [urls, setUrls] = useState<LandingRelease>({ android: null, ios: null, windows: null })
+function useLiveDownloads(): LiveDownloads {
+  const [d, setD] = useState<LiveDownloads>({ ...DOWNLOADS })
   useEffect(() => {
-    fetch(GH_API_URL, { headers: { Accept: 'application/vnd.github.v3+json' } })
+    fetch(GH_API_RELEASES, { headers: { Accept: 'application/vnd.github.v3+json' } })
       .then(r => r.ok ? r.json() : Promise.reject())
       .then((all: any[]) => {
-        const pick = (prefix: string, exts: string[]) => {
-          const r = all.find((r: any) => r.tag_name.startsWith(prefix))
-          if (!r) return null
-          const a = r.assets?.find((a: any) => exts.some(e => a.name.toLowerCase().endsWith(e)))
-          return a?.browser_download_url ?? null
+        const pick = (
+          prefix: string,
+          exts: string[],
+          fallback: PlatformDownload,
+        ): PlatformDownload => {
+          const rel = all.find((r: any) => r.tag_name.startsWith(prefix))
+          if (!rel) return fallback
+          const asset = rel.assets?.find((a: any) =>
+            exts.some(e => a.name.toLowerCase().endsWith(e)) &&
+            !a.name.includes('unsigned'),
+          ) ?? rel.assets?.find((a: any) =>
+            exts.some(e => a.name.toLowerCase().endsWith(e)),
+          )
+          if (!asset) return fallback
+          const bytes: number = asset.size ?? 0
+          return {
+            version:  rel.tag_name.replace(prefix, '').replace(/^v/, ''),
+            build:    rel.tag_name.replace(prefix.replace('-', '-'), ''),
+            size:     bytes >= 1024 * 1024
+              ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+              : `${Math.round(bytes / 1024)} KB`,
+            built:    new Date(rel.published_at).toLocaleDateString('en-GB', {
+              day: 'numeric', month: 'short', year: 'numeric',
+            }),
+            url:      asset.browser_download_url,
+            filename: asset.name,
+          }
         }
-        setUrls({
-          android: pick('android-v', ['.apk']),
-          ios:     pick('ios-v',     ['.ipa']),
-          windows: pick('windows-v', ['.exe', '.msi']),
+        setD({
+          android: pick('android-v', ['.apk'], DOWNLOADS.android),
+          ios:     pick('ios-v',     ['.ipa'], DOWNLOADS.ios),
+          windows: pick('windows-v', ['.exe', '.msi'], DOWNLOADS.windows),
         })
       })
-      .catch(() => {/* silently fall back to /download links */})
+      .catch(() => {/* keep config values on API failure */})
   }, [])
-  return urls
+  return d
 }
 
 // ── animated counter ──────────────────────────────────────────────────────────
@@ -178,7 +200,7 @@ export default function Landing() {
   const [statsInView, setStatsInView] = useState(false)
   const [navScrolled, setNavScrolled] = useState(false)
   const { canInstall, triggerInstall, showIOSInstructions, installed } = useInstallPrompt()
-  const landingReleases = useLandingReleases()
+  const liveDownloads = useLiveDownloads()
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   )
@@ -1049,16 +1071,17 @@ export default function Landing() {
             )}
             {!canInstall && !installed && (
               <a
-                href={landingReleases.windows ?? `${GH_RELEASES}/latest`}
-                target={landingReleases.windows ? '_self' : '_blank'}
-                rel="noopener noreferrer"
+                href={liveDownloads.windows.url}
+                download={liveDownloads.windows.filename}
                 className="mt-5 w-full flex items-center justify-center gap-2 py-3 px-4
                            bg-[#1e2d4e] text-white font-semibold rounded-xl text-[13px]
                            hover:bg-[#2d3e5c] transition-colors shadow-md shadow-[#1e2d4e]/20"
               >
                 <Download className="w-4 h-4 flex-shrink-0" />
-                <span className="whitespace-nowrap">Download for Windows</span>
-                {!landingReleases.windows && <ExternalLink className="w-3 h-3 opacity-60" />}
+                <span className="whitespace-nowrap">
+                  Download {liveDownloads.windows.build}
+                </span>
+                <span className="opacity-60 text-[11px]">{liveDownloads.windows.size}</span>
               </a>
             )}
           </motion.div>
@@ -1095,17 +1118,21 @@ export default function Landing() {
               ))}
             </div>
             <a
-              href={landingReleases.android ?? `${GH_RELEASES}/latest`}
-              target={landingReleases.android ? '_self' : '_blank'}
-              rel="noopener noreferrer"
+              href={liveDownloads.android.url}
+              download={liveDownloads.android.filename}
               className="flex items-center justify-center gap-2 w-full py-3 px-4
                          bg-[#1e2d4e] hover:bg-[#2d3e5c] text-white font-semibold rounded-xl
                          text-[13px] transition-colors shadow-md shadow-[#1e2d4e]/20"
             >
               <Download className="w-4 h-4 flex-shrink-0" />
-              <span className="whitespace-nowrap">Download Android APK</span>
-              {!landingReleases.android && <ExternalLink className="w-3 h-3 opacity-60" />}
+              <span className="whitespace-nowrap">
+                Download APK {liveDownloads.android.build}
+              </span>
+              <span className="opacity-60 text-[11px]">{liveDownloads.android.size}</span>
             </a>
+            <p className="mt-2 text-center text-[11px] text-[#9aa3b2]">
+              Direct APK · No Play Store needed
+            </p>
           </motion.div>
 
           {/* iOS */}
@@ -1140,17 +1167,21 @@ export default function Landing() {
               ))}
             </div>
             <a
-              href={landingReleases.ios ?? `${GH_RELEASES}/latest`}
-              target={landingReleases.ios ? '_self' : '_blank'}
-              rel="noopener noreferrer"
+              href={liveDownloads.ios.url}
+              download={liveDownloads.ios.filename}
               className="flex items-center justify-center gap-2 w-full py-3 px-4
                          bg-[#1e2d4e] hover:bg-[#2d3e5c] text-white font-semibold rounded-xl
                          text-[13px] transition-colors shadow-md shadow-[#1e2d4e]/20"
             >
               <Download className="w-4 h-4 flex-shrink-0" />
-              <span className="whitespace-nowrap">Download iOS IPA</span>
-              {!landingReleases.ios && <ExternalLink className="w-3 h-3 opacity-60" />}
+              <span className="whitespace-nowrap">
+                Download IPA {liveDownloads.ios.build}
+              </span>
+              <span className="opacity-60 text-[11px]">{liveDownloads.ios.size}</span>
             </a>
+            <p className="mt-2 text-center text-[11px] text-[#9aa3b2]">
+              Sideload IPA · or Safari → Add to Home Screen
+            </p>
           </motion.div>
         </div>
 

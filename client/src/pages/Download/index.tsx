@@ -7,12 +7,12 @@ import {
   Copy, Check, RefreshCw, Monitor, Smartphone, Globe,
 } from 'lucide-react'
 import { Logo } from '../../components/ui/logo'
+import { DOWNLOADS, GH_RELEASES_PAGE, GH_API_RELEASES } from '../../config/downloads'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-const REPO     = 'MoshayM/ProqrIQ'
-const GH_API   = `https://api.github.com/repos/${REPO}/releases`
-const GH_RELEASES = `https://github.com/${REPO}/releases`
-const APP_URL  = 'https://proqriq.vercel.app'
+const REPO        = 'MoshayM/ProqrIQ'
+const GH_RELEASES = GH_RELEASES_PAGE
+const APP_URL     = 'https://proqriq.vercel.app'
 
 // ─── Platform SVG icons ───────────────────────────────────────────────────────
 function AndroidIcon({ className }: { className?: string }) {
@@ -69,15 +69,30 @@ function parseSHA256(body: string): string | null {
   return m ? m[1] : null
 }
 
+function makeInitialReleases(): ReleasesMap {
+  const seed = (d: typeof DOWNLOADS[keyof typeof DOWNLOADS], prefix: string): PlatformRelease => ({
+    version: d.version,
+    tag: `${prefix}${d.build}`,
+    publishedAt: '',
+    asset: { url: d.url, name: d.filename, size: 0 },
+    sha256: null,
+  })
+  return {
+    android: seed(DOWNLOADS.android, 'android-'),
+    ios:     seed(DOWNLOADS.ios,     'ios-'),
+    windows: seed(DOWNLOADS.windows, 'windows-'),
+  }
+}
+
 function useGitHubReleases() {
-  const [releases, setReleases] = useState<ReleasesMap>({ android: null, ios: null, windows: null })
-  const [loading, setLoading]   = useState(true)
+  const [releases, setReleases] = useState<ReleasesMap>(makeInitialReleases)
+  const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState(false)
 
   const fetch_ = useCallback(async () => {
     setLoading(true); setError(false)
     try {
-      const res  = await fetch(`${GH_API}?per_page=50`, {
+      const res  = await fetch(GH_API_RELEASES, {
         headers: { Accept: 'application/vnd.github.v3+json' },
       })
       if (!res.ok) throw new Error(`GitHub API ${res.status}`)
@@ -256,6 +271,7 @@ function PlatformCard({
         ) : (
           <a
             href={href}
+            download={platform !== 'pwa' ? (release?.asset?.name ?? undefined) : undefined}
             target={platform === 'pwa' ? '_self' : '_blank'}
             rel="noopener noreferrer"
             className={[
