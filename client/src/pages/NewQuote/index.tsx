@@ -31,8 +31,9 @@ function NewQuoteInner() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const resumeId = searchParams.get('resume')
-  const [resumeLoading, setResumeLoading] = useState(!!resumeId)
+  const [resumeLoading, setResumeLoading] = useState(false)
 
+  // Load saved draft data in the background — wizard shell always renders immediately
   useEffect(() => {
     if (!resumeId) return
     setResumeLoading(true)
@@ -41,7 +42,6 @@ function NewQuoteInner() {
         const quote: any = await api.quotes.get(resumeId)
         context.setQuotationId(quote.id)
 
-        // Restore production params
         if (quote.supplier_country) {
           context.setProductionParams({
             supplier_country:        quote.supplier_country,
@@ -57,7 +57,6 @@ function NewQuoteInner() {
           })
         }
 
-        // Restore drawing analysis from the linked part
         if (quote.part_id) {
           context.setPartId(quote.part_id)
           try {
@@ -65,7 +64,6 @@ function NewQuoteInner() {
             if (part?.ai_inference_json) {
               context.setDrawingAnalysis(part.ai_inference_json)
             } else if (part) {
-              // Reconstruct minimal DrawingAnalysisResult from part fields
               context.setDrawingAnalysis({
                 part_name:             part.part_name,
                 part_number:           part.part_number ?? null,
@@ -86,7 +84,6 @@ function NewQuoteInner() {
           } catch { /* part fetch failed — continue without drawing analysis */ }
         }
 
-        // Restore cost estimate if the quote was already estimated
         if (quote.cost_lines?.length > 0) {
           context.setCostEstimate({
             confidence_score:    quote.confidence_score ?? 0,
@@ -114,32 +111,19 @@ function NewQuoteInner() {
           })
         }
 
-        // Determine which step to resume at — need both drawing + production for step 4
         let step: WizardStep = 1
-        if (quote.cost_lines?.length > 0)                    step = 5
-        else if (quote.part_id && quote.supplier_country)    step = 4
-        else if (quote.part_id)                              step = 3
+        if (quote.cost_lines?.length > 0)                 step = 5
+        else if (quote.part_id && quote.supplier_country) step = 4
+        else if (quote.part_id)                           step = 3
         setStep(step)
       } catch {
-        // If restore fails, just start fresh at step 1
+        // restore failed — stay at step 1
       } finally {
         setResumeLoading(false)
       }
     })()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resumeId])
-
-  if (resumeLoading) {
-    return (
-      <div className="min-h-screen bg-surface-2 flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <Loader2 className="w-10 h-10 animate-spin text-[#e85c1a]" />
-          <p className="text-base font-semibold text-[#1e2d4e]">Restoring your draft…</p>
-          <p className="text-sm text-[#9aa3b2]">Loading saved progress</p>
-        </div>
-      </div>
-    )
-  }
 
   const renderStep = () => {
     switch (currentStep) {
@@ -156,7 +140,25 @@ function NewQuoteInner() {
   const progress = ((currentStep - 1) / (STEPS.length - 1)) * 100
 
   return (
-    <div className="min-h-screen bg-surface-2 pb-24">
+    <div className="min-h-screen bg-surface-2 pb-24 relative">
+      {/* Resume loading overlay — sits on top, doesn't block shell from rendering */}
+      <AnimatePresence>
+        {resumeLoading && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-white/80 backdrop-blur-sm"
+          >
+            <div className="flex flex-col items-center gap-3 text-center">
+              <Loader2 className="w-9 h-9 animate-spin text-[#e85c1a]" />
+              <p className="text-sm font-semibold text-[#1e2d4e]">Restoring your draft…</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Top stepper bar */}
       <div className="bg-white border-b border-[#e5e8ef] shadow-xs sticky top-0 z-20">
         <div className="max-w-5xl mx-auto px-8 py-4">
