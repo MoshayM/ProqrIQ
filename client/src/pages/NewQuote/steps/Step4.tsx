@@ -494,9 +494,18 @@ export default function Step4() {
   if (!estimate) {
     return (
       <div className="space-y-6">
-        <div>
-          <h2 className="text-2xl font-bold text-[#1e2d4e]">AI Cost Estimate</h2>
-          <p className="text-gray-500 mt-1">Run the AI engine to generate a cost estimate for this part.</p>
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-2xl font-bold text-[#1e2d4e]">AI Cost Estimate</h2>
+            <p className="text-gray-500 mt-1">Run the AI engine to generate a cost estimate for this part.</p>
+          </div>
+          <button
+            onClick={() => context.setStep(3)}
+            className="inline-flex items-center gap-1 text-sm text-[#e85c1a] hover:text-[#c94d10] font-medium transition-colors mt-1"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            Back to Production
+          </button>
         </div>
 
         {estimateError && (

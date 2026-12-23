@@ -441,7 +441,7 @@ export default function QuoteDetail() {
             {quotation.confidence_score !== null && (
               <ConfidenceArc score={quotation.confidence_score} />
             )}
-            {quotation.cost_eur != null ? (
+            {quotation.cost_eur != null && !Number.isNaN(quotation.cost_eur) ? (
               <div className="text-right">
                 <p className="text-xs text-[#9aa3b2] mb-1 font-medium uppercase tracking-wider">Total Cost</p>
                 <p className="font-mono text-3xl font-bold text-[#0f1729]">
