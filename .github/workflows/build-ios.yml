@@ -33,13 +33,7 @@ jobs:
       - name: Build web app
         run: npm run build --workspace=client
 
-      # ── 5. CocoaPods — use pre-installed version on macos-latest ───────────
-      - name: Verify CocoaPods
-        run: |
-          pod --version || sudo gem install cocoapods --no-document
-          pod --version
-
-      # ── 6. Add iOS platform ─────────────────────────────────────────────────
+      # ── 5. Add iOS platform ─────────────────────────────────────────────────
       - name: Add iOS platform
         working-directory: client
         run: |
@@ -49,37 +43,19 @@ jobs:
             echo "ios/ already exists, skipping cap add"
           fi
 
-      # ── 7. Capacitor sync iOS ───────────────────────────────────────────────
+      # ── 6. Capacitor sync iOS ───────────────────────────────────────────────
       - name: Capacitor sync iOS
         working-directory: client
         run: node ../node_modules/@capacitor/cli/bin/capacitor sync ios
 
-      # ── 7b. Debug iOS structure ─────────────────────────────────────────────
-      - name: Debug iOS structure
-        run: |
-          echo "=== iOS directory tree ==="
-          find client/ios -maxdepth 5 | sort | head -80 || echo "No ios/ directory found"
-          echo "=== Podfile locations ==="
-          find client/ios -name "Podfile" 2>/dev/null || echo "No Podfile found"
-
-      # ── 8. Pod install ──────────────────────────────────────────────────────
-      - name: Pod install
-        run: |
-          PODFILE=$(find client/ios -name "Podfile" -not -path "*/Pods/*" | head -1)
-          if [ -z "$PODFILE" ]; then
-            echo "ERROR: No Podfile found under client/ios/"
-            exit 1
-          fi
-          PODFILE_DIR=$(dirname "$PODFILE")
-          echo "Running pod install in: $PODFILE_DIR"
-          cd "$PODFILE_DIR" && pod install --repo-update
-
-      # ── 9. Build unsigned archive ───────────────────────────────────────────
+      # ── 7. Build unsigned archive ───────────────────────────────────────────
+      # Capacitor v7+ uses Swift Package Manager (not CocoaPods). No pod install
+      # needed — xcodebuild resolves SPM deps via the CapApp-SPM local package.
       - name: Build iOS archive
         working-directory: client/ios/App
         run: |
           xcodebuild \
-            -workspace App.xcworkspace \
+            -project App.xcodeproj \
             -scheme App \
             -configuration Debug \
             -sdk iphonesimulator \
@@ -90,7 +66,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY=""
 
-      # ── 10. Package IPA ─────────────────────────────────────────────────────
+      # ── 8. Package IPA ─────────────────────────────────────────────────────
       - name: Package IPA
         working-directory: client/ios/App
         run: |
@@ -106,7 +82,7 @@ jobs:
           zip -r ProqrIQ.ipa Payload/
           echo "IPA created: $(du -sh ProqrIQ.ipa)"
 
-      # ── 11. Compute SHA256 ──────────────────────────────────────────────────
+      # ── 9. Compute SHA256 ──────────────────────────────────────────────────
       - name: Compute SHA256
         id: artifacts
         run: |
@@ -119,7 +95,7 @@ jobs:
             echo "IPA SHA256: $SHA"
           fi
 
-      # ── 12. Upload IPA artifact ─────────────────────────────────────────────
+      # ── 10. Upload IPA artifact ─────────────────────────────────────────────
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
@@ -127,7 +103,7 @@ jobs:
           path: client/ios/App/build/ipa/ProqrIQ.ipa
           retention-days: 30
 
-      # ── 13. Create GitHub Release ───────────────────────────────────────────
+      # ── 11. Create GitHub Release ───────────────────────────────────────────
       - name: Create Release
         if: github.ref == 'refs/heads/master'
         uses: softprops/action-gh-release@v2
