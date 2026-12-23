@@ -196,6 +196,7 @@ export default function Step4() {
   const [isRunning,              setIsRunning]              = useState(false)
   const [progressIndex,          setProgressIndex]          = useState(0)
   const [elapsedSecs,            setElapsedSecs]            = useState(0)
+  const [estimateError,          setEstimateError]          = useState<string | null>(null)
   const [showRegenerateModal,    setShowRegenerateModal]    = useState(false)
   const [regenerateInstructions, setRegenerateInstructions] = useState('')
   const [isRegenerating,         setIsRegenerating]         = useState(false)
@@ -223,6 +224,7 @@ export default function Step4() {
       return
     }
     setIsRunning(true)
+    setEstimateError(null)
     setProgressIndex(0)
     estimationStartRef.current = performance.now()
     try {
@@ -265,20 +267,25 @@ export default function Step4() {
       context.setCostEstimate(result as CostEstimateResult)
 
       // Low-confidence path: server returned clarification questions and no cost lines
-      if (result.clarification_questions?.length && result.cost_lines.length === 0) {
+      if (result.clarification_questions?.length && (result.cost_lines?.length ?? 0) === 0) {
         setClarificationAnswers({})
         setShowClarification(true)
         toast.warning('More information needed — please answer the questions below.')
-      } else {
+      } else if ((result.cost_lines?.length ?? 0) > 0) {
         await api.quotes.update(context.quotationId, {
           confidence_score: result.confidence_score,
           kb_coverage_pct:  result.kb_coverage_pct,
           overall_cost_eur: result.overall_cost_eur,
         })
         toast.success('AI estimate complete!')
+      } else {
+        // No cost lines and no clarification questions — confidence too low
+        setEstimateError('The AI could not produce a confident estimate. Try adding more detail in Step 3 (material, process, volume) and retry.')
       }
     } catch (err: unknown) {
-      toast.error(extractApiError(err, 'AI is busy — please try again in a moment.'))
+      const msg = extractApiError(err, 'AI is busy — please try again in a moment.')
+      setEstimateError(msg)
+      toast.error(msg)
     } finally {
       setIsRunning(false)
     }
@@ -411,17 +418,30 @@ export default function Step4() {
           <h2 className="text-2xl font-bold text-[#1e2d4e]">AI Cost Estimate</h2>
           <p className="text-gray-500 mt-1">Run the AI engine to generate a cost estimate for this part.</p>
         </div>
+
+        {estimateError && (
+          <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="font-semibold text-red-800 text-sm">Estimate failed</p>
+                <p className="text-red-700 text-sm mt-0.5">{estimateError}</p>
+              </div>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-col items-center justify-center min-h-[300px] space-y-4">
           <div className="w-20 h-20 rounded-full bg-orange-50 flex items-center justify-center">
             <Zap className="w-10 h-10 text-[#e85c1a]" />
           </div>
           <div className="text-center">
-            <p className="text-lg font-semibold text-gray-800">Ready to Estimate</p>
+            <p className="text-lg font-semibold text-gray-800">{estimateError ? 'Retry Estimate' : 'Ready to Estimate'}</p>
             <p className="text-gray-500 text-sm mt-1">The AI will analyse your part and production parameters</p>
           </div>
           <Button onClick={handleRunEstimate} className="bg-[#e85c1a] hover:bg-[#d14e0f] text-white px-8 h-12 text-base font-semibold">
             <Zap className="w-5 h-5 mr-2" />
-            Run AI Estimate
+            {estimateError ? 'Retry AI Estimate' : 'Run AI Estimate'}
           </Button>
         </div>
       </div>
