@@ -97,8 +97,8 @@ const materialBreakdownSchema = z.object({
 const aiCostResponseSchema = z.object({
   confidence_score:        z.number().min(0).max(100),
   kb_coverage_pct:         z.number().min(0).max(100).optional().default(0),
-  overall_cost_eur:        z.number().min(0),
-  final_price_eur:         z.number().min(0),
+  overall_cost_eur:        z.number().min(0).catch(0),
+  final_price_eur:         z.number().min(0).catch(0),
   one_time_cost_eur:       z.number().min(0).optional().default(0),
   routing_path:            z.string().optional().default(''),
   ai_reasoning:            z.string().optional().default(''),
@@ -399,7 +399,11 @@ ${kbEntriesText}
 1. Estimate costs for ALL relevant categories: material, manufacturing (per process step), special_direct, overheads.
 2. DO NOT apply margin — margin is applied externally at the assembly level.
 3. Every cost_line, cycle_time_step, and material_breakdown MUST have source_tier (integer 1–5).
-4. NEVER ask clarification_questions about data already listed in "DATA ALREADY PROVIDED" above. If confidence < 70 despite all provided data, make a best-effort estimate using source_tier 4-5 (benchmark/assumption) rather than asking for data you already have. Only ask clarification_questions for fields that are genuinely absent from the input.
+4. LOW CONFIDENCE RULES — two paths only:
+   PATH A (data IS sufficient): confidence < 70 but all key fields are provided → output a full best-effort estimate with cost_lines filled, overall_cost_eur = sum of non-one-time cost_lines (a valid number), final_price_eur = overall_cost_eur, clarification_questions=[].
+   PATH B (data IS missing): confidence < 70 AND critical fields are genuinely absent → set cost_lines=[], overall_cost_eur=0, final_price_eur=0, clarification_questions=[... max 3 questions for truly missing fields].
+   NEVER ask clarification_questions about data already listed in "DATA ALREADY PROVIDED" above.
+   ALWAYS output overall_cost_eur and final_price_eur as plain numbers (never null, never omit).
 5. overall_cost_eur = sum of cost_lines[].value_eur (non-one-time items).
 6. one_time_cost_eur = sum of cost_lines[] where is_one_time=true (tooling, NRE, etc.).
 7. final_price_eur = overall_cost_eur (no margin — applied externally).
@@ -434,6 +438,17 @@ Required JSON (use this exact compact format):
     throw new Error(`AI response did not match expected schema: ${JSON.stringify(validated.error.flatten().fieldErrors)}`)
   }
   const aiResult = validated.data as CostEstimateResult & { clarification_questions?: string[] }
+
+  // ── Step 5b: Derive overall/final from cost_lines if AI omitted them ───────────
+  if ((aiResult.overall_cost_eur ?? 0) === 0 && (aiResult.cost_lines?.length ?? 0) > 0) {
+    const derived = aiResult.cost_lines
+      .filter(l => !l.is_one_time)
+      .reduce((sum, l) => sum + (l.value_eur ?? 0), 0)
+    if (derived > 0) {
+      aiResult.overall_cost_eur = derived
+      aiResult.final_price_eur  = derived
+    }
+  }
 
   // ── Step 6: Coerce source_tier on every line (invalid → tier 5) ─────────────
   for (const line of aiResult.cost_lines ?? []) {
