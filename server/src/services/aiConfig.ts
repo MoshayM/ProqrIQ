@@ -23,11 +23,11 @@ export interface AiConfig {
 
 const DEFAULTS: AiConfig = {
   models: {
-    analyse_drawing:   'claude-sonnet-4-20250514',
-    estimate_cost:     'claude-sonnet-4-20250514',
-    estimate_assembly: 'claude-sonnet-4-20250514',
+    analyse_drawing:   'claude-sonnet-4-6',
+    estimate_cost:     'claude-sonnet-4-6',
+    estimate_assembly: 'claude-sonnet-4-6',
     kb_query:          'claude-haiku-4-5-20251001',
-    supplier_suggest:  'claude-sonnet-4-20250514',
+    supplier_suggest:  'claude-sonnet-4-6',
   },
   rate_limits: {
     interactive_per_hour: 10,

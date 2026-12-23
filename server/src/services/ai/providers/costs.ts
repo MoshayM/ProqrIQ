@@ -1,6 +1,6 @@
 // Token costs in USD per 1M tokens
 export const TOKEN_COSTS: Record<string, { input: number; output: number }> = {
-  'anthropic/claude-sonnet-4-20250514':    { input: 3.00,  output: 15.00 },
+  'anthropic/claude-sonnet-4-6':           { input: 3.00,  output: 15.00 },
   'anthropic/claude-sonnet-4-5':           { input: 3.00,  output: 15.00 },
   'anthropic/claude-haiku-4-5-20251001':   { input: 0.25,  output: 1.25  },
   'anthropic/claude-haiku-4-5':            { input: 0.25,  output: 1.25  },

@@ -66,12 +66,12 @@ function isGroqEnabled(): boolean {
 // Vision routing is handled separately via requiresVision + VISION_FALLBACK_MODEL.
 
 function accuracyFirst(): RouteResult {
-  return { provider: 'anthropic', model: 'claude-sonnet-4-20250514' }
+  return { provider: 'anthropic', model: 'claude-sonnet-4-6' }
 }
 
 function quality(): RouteResult {
   if (isGroqEnabled()) return { provider: 'groq', model: 'llama-3.3-70b-versatile' }
-  return { provider: 'anthropic', model: 'claude-sonnet-4-20250514' }
+  return { provider: 'anthropic', model: 'claude-sonnet-4-6' }
 }
 
 function fast(): RouteResult {
@@ -252,7 +252,7 @@ class AllProvidersExhaustedError extends Error {
 
 // Standard fallback model per provider (used when provider is chosen as a cascade target)
 const PROVIDER_FALLBACK_MODEL: Record<string, string> = {
-  anthropic: 'claude-sonnet-4-20250514',   // Sonnet for quality fallback cascade
+  anthropic: 'claude-sonnet-4-6',   // Sonnet for quality fallback cascade
   groq:      'llama-3.3-70b-versatile',
   together:  'meta-llama/Llama-3.1-70B-Instruct-Turbo',
   openai:    'gpt-4o-mini',
@@ -265,7 +265,7 @@ const PROVIDER_FALLBACK_MODEL: Record<string, string> = {
 // Vision-capable model per provider — used when requiresVision=true forces a provider switch.
 // These models are confirmed to support image/PDF inputs.
 const VISION_FALLBACK_MODEL: Record<string, string> = {
-  anthropic: 'claude-sonnet-4-20250514',  // Sonnet supports vision; Haiku does not
+  anthropic: 'claude-sonnet-4-6',  // Sonnet supports vision; Haiku does not
   openai:    'gpt-4o',
   google:    'gemini-1.5-pro',
   xai:       'grok-2-vision-1212',
