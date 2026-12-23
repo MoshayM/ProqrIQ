@@ -54,10 +54,25 @@ jobs:
         working-directory: client
         run: node ../node_modules/@capacitor/cli/bin/capacitor sync ios
 
+      # ── 7b. Debug iOS structure ─────────────────────────────────────────────
+      - name: Debug iOS structure
+        run: |
+          echo "=== iOS directory tree ==="
+          find client/ios -maxdepth 5 | sort | head -80 || echo "No ios/ directory found"
+          echo "=== Podfile locations ==="
+          find client/ios -name "Podfile" 2>/dev/null || echo "No Podfile found"
+
       # ── 8. Pod install ──────────────────────────────────────────────────────
       - name: Pod install
-        working-directory: client/ios/App
-        run: pod install --repo-update
+        run: |
+          PODFILE=$(find client/ios -name "Podfile" -not -path "*/Pods/*" | head -1)
+          if [ -z "$PODFILE" ]; then
+            echo "ERROR: No Podfile found under client/ios/"
+            exit 1
+          fi
+          PODFILE_DIR=$(dirname "$PODFILE")
+          echo "Running pod install in: $PODFILE_DIR"
+          cd "$PODFILE_DIR" && pod install --repo-update
 
       # ── 9. Build unsigned archive ───────────────────────────────────────────
       - name: Build iOS archive
