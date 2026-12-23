@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { api } from '../../lib/api'
+import { DOWNLOADS } from '../../config/downloads'
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import { Button } from '../../components/ui/button'
 import { Logo, LogoMark } from '../../components/ui/logo'
@@ -68,26 +69,29 @@ function useInstallBanner() {
     if (/android/i.test(ua)) return {
       icon: 'mobile' as const,
       title: 'Install Android App',
-      subtitle: 'Native APK · No App Store needed',
-      href: '/download',
-      label: 'Download APK',
-      external: false,
+      subtitle: `Direct APK · No Play Store needed · ${DOWNLOADS.android.build}`,
+      href: DOWNLOADS.android.url,
+      download: DOWNLOADS.android.filename,
+      label: `Download APK ${DOWNLOADS.android.build}`,
+      external: true,
     }
     if (/iphone|ipad|ipod/i.test(ua)) return {
       icon: 'mobile' as const,
-      title: 'Add to Home Screen',
-      subtitle: 'No App Store · Works offline',
-      href: '/download',
-      label: 'See how',
-      external: false,
+      title: 'Install iOS App',
+      subtitle: `Sideload IPA · or Safari → Add to Home Screen · ${DOWNLOADS.ios.build}`,
+      href: DOWNLOADS.ios.url,
+      download: DOWNLOADS.ios.filename,
+      label: `Download IPA ${DOWNLOADS.ios.build}`,
+      external: true,
     }
     if (/windows/i.test(ua)) return {
       icon: 'desktop' as const,
       title: 'Install Desktop App',
-      subtitle: 'Native .exe · Works offline',
-      href: '/download',
-      label: 'Download .exe',
-      external: false,
+      subtitle: `Native .exe · No browser chrome · ${DOWNLOADS.windows.build}`,
+      href: DOWNLOADS.windows.url,
+      download: DOWNLOADS.windows.filename,
+      label: `Download .exe ${DOWNLOADS.windows.build}`,
+      external: true,
     }
     return null
   }, [])
@@ -596,8 +600,9 @@ export default function Login() {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.65, duration: 0.5 }}
                   href={installBanner.href}
-                  target={installBanner.external ? '_blank' : undefined}
-                  rel={installBanner.external ? 'noopener noreferrer' : undefined}
+                  download={installBanner.download}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="mt-5 flex items-center gap-3 p-3.5 rounded-xl border border-[#e5e8ef]
                              bg-[#f7f9fc] hover:bg-white hover:border-[#c2c8d6] hover:shadow-sm
                              transition-all duration-200 group cursor-pointer no-underline"
