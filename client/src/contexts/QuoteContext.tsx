@@ -36,6 +36,7 @@ export interface ProductionParams {
 interface QuoteContextValue {
   // State
   currentStep: WizardStep
+  maxStepReached: WizardStep
   quotationId: string | null
   partId: string | null
   drawingAnalysis: DrawingAnalysisResult | null
@@ -87,6 +88,7 @@ const QuoteContext = createContext<QuoteContextValue | null>(null)
 
 export function QuoteProvider({ children }: { children: React.ReactNode }) {
   const [currentStep, setCurrentStep] = useState<WizardStep>(1)
+  const [maxStepReached, setMaxStepReached] = useState<WizardStep>(1)
   const [quotationId, setQuotationIdState] = useState<string | null>(null)
   const [partId, setPartIdState] = useState<string | null>(null)
   const [drawingAnalysis, setDrawingAnalysisState] =
@@ -101,7 +103,10 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
   const [estimateError, setEstimateErrorMsg] = useState<string | null>(null)
   const [estimateErrorCode, setEstimateErrorCode] = useState<string | null>(null)
 
-  const setStep = useCallback((step: WizardStep) => setCurrentStep(step), [])
+  const setStep = useCallback((step: WizardStep) => {
+    setCurrentStep(step)
+    setMaxStepReached(prev => step > prev ? step : prev)
+  }, [])
   const setQuotationId = useCallback((id: string | null) => setQuotationIdState(id), [])
   const setPartId = useCallback((id: string | null) => setPartIdState(id), [])
   const setDrawingAnalysis = useCallback(
@@ -126,6 +131,7 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const resetWizard = useCallback(() => {
+    setMaxStepReached(1)
     setCurrentStep(defaultState.currentStep)
     setQuotationIdState(defaultState.quotationId)
     setPartIdState(defaultState.partId)
@@ -143,6 +149,7 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
     <QuoteContext.Provider
       value={{
         currentStep,
+        maxStepReached,
         quotationId,
         partId,
         drawingAnalysis,

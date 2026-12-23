@@ -27,7 +27,7 @@ const STEPS = [
 function NewQuoteInner() {
   usePageTitle('New Quote')
   const context = useQuoteContext()
-  const { currentStep, setStep } = context
+  const { currentStep, maxStepReached, setStep } = context
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const resumeId = searchParams.get('resume')
@@ -181,32 +181,32 @@ function NewQuoteInner() {
           {/* Step indicators */}
           <div className="flex items-center">
             {STEPS.map((step, index) => {
-              const isCompleted = step.number < currentStep
               const isActive    = step.number === currentStep
-              const isFuture    = step.number > currentStep
+              const isVisited   = step.number <= maxStepReached && !isActive
+              const isFuture    = step.number > maxStepReached
 
               return (
                 <React.Fragment key={step.number}>
                   <div
-                    className={cn('flex flex-col items-center', isCompleted && 'cursor-pointer group')}
-                    onClick={isCompleted ? () => setStep(step.number as WizardStep) : undefined}
-                    title={isCompleted ? `Return to ${step.label}` : undefined}
+                    className={cn('flex flex-col items-center', isVisited && 'cursor-pointer group')}
+                    onClick={isVisited ? () => setStep(step.number as WizardStep) : undefined}
+                    title={isVisited ? `Return to ${step.label}` : undefined}
                   >
                     <motion.div
                       animate={{
                         scale: isActive ? 1.1 : 1,
-                        backgroundColor: isCompleted ? '#1e2d4e' : isActive ? '#e85c1a' : '#f1f3f7',
-                        borderColor: isCompleted ? '#1e2d4e' : isActive ? '#e85c1a' : '#e5e8ef',
+                        backgroundColor: isVisited ? '#1e2d4e' : isActive ? '#e85c1a' : '#f1f3f7',
+                        borderColor: isVisited ? '#1e2d4e' : isActive ? '#e85c1a' : '#e5e8ef',
                       }}
                       transition={{ type: 'spring', stiffness: 400, damping: 30 }}
                       className={cn(
                         'w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold border-2 transition-colors',
                         isFuture && 'text-[#9aa3b2]',
-                        (isCompleted || isActive) && 'text-white',
-                        isCompleted && 'group-hover:opacity-80',
+                        (isVisited || isActive) && 'text-white',
+                        isVisited && 'group-hover:opacity-80',
                       )}
                     >
-                      {isCompleted ? (
+                      {isVisited ? (
                         <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 500 }}>
                           <Check className="w-3.5 h-3.5" />
                         </motion.span>
@@ -214,9 +214,9 @@ function NewQuoteInner() {
                     </motion.div>
                     <span className={cn(
                       'mt-1.5 text-xs whitespace-nowrap font-medium',
-                      isActive    && 'text-brand',
-                      isCompleted && 'text-navy group-hover:text-brand',
-                      isFuture    && 'text-[#9aa3b2]',
+                      isActive   && 'text-brand',
+                      isVisited  && 'text-navy group-hover:text-brand',
+                      isFuture   && 'text-[#9aa3b2]',
                     )}>
                       {step.label}
                     </span>
@@ -225,7 +225,7 @@ function NewQuoteInner() {
                     <div className="flex-1 mx-2 mb-5 h-0.5 rounded-full overflow-hidden bg-[#e5e8ef]">
                       <motion.div
                         className="h-full bg-navy rounded-full"
-                        animate={{ width: step.number < currentStep ? '100%' : '0%' }}
+                        animate={{ width: step.number < maxStepReached || step.number < currentStep ? '100%' : '0%' }}
                         transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
                       />
                     </div>
