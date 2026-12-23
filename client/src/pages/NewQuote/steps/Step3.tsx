@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Loader2 } from 'lucide-react';
+import { Link2, Loader2 } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { useQuoteContext } from '../../../contexts/QuoteContext';
 import { Button } from '../../../components/ui/button';
@@ -47,6 +47,8 @@ export default function Step3() {
     handleSubmit,
     formState: { errors, isSubmitting },
     watch,
+    setValue,
+    getValues,
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -63,7 +65,22 @@ export default function Step3() {
     },
   });
 
+  // Extract register results so we can override onChange while still calling the original
+  const annualVolumeField = register('annual_volume');
+  const lotSizeField = register('lot_size');
+  const lotsPerYearField = register('lots_per_year');
+
+  // Watch the three linked fields for the live formula display
+  const annualVolume = watch('annual_volume');
+  const lotSize = watch('lot_size');
+  const lotsPerYear = watch('lots_per_year');
   const selectedProcurement = watch('procurement_type');
+
+  const lotSizeNum = Number(lotSize) || 0;
+  const lotsPerYearNum = Number(lotsPerYear) || 0;
+  const annualVolumeNum = Number(annualVolume) || 0;
+  const computedProduct = lotSizeNum * lotsPerYearNum;
+  const isBalanced = computedProduct === annualVolumeNum;
 
   const onSubmit = async (values: FormValues) => {
     try {
@@ -121,40 +138,118 @@ export default function Step3() {
         <Card>
           <CardContent className="pt-6">
             <h3 className="font-semibold text-[#1e2d4e] mb-4">Volume & Batch</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Annual Volume (units)</label>
-                <input
-                  type="number"
-                  min="1"
-                  {...register('annual_volume')}
-                  className={inputClass(!!errors.annual_volume)}
-                />
-                <FieldError name="annual_volume" />
+
+            {/* Annual Volume — the anchor that governs the linked pair */}
+            <div className="mb-4">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Annual Volume (units)</label>
+              <input
+                type="number"
+                min="1"
+                {...annualVolumeField}
+                onChange={(e) => {
+                  annualVolumeField.onChange(e);
+                  const vol = Number(e.target.value);
+                  const ls = Number(getValues('lot_size'));
+                  if (vol >= 1 && ls >= 1) {
+                    setValue('lots_per_year', Math.max(1, Math.round(vol / ls)), {
+                      shouldValidate: false,
+                      shouldDirty: true,
+                    });
+                  }
+                }}
+                className={inputClass(!!errors.annual_volume)}
+              />
+              <FieldError name="annual_volume" />
+            </div>
+
+            {/* Linked pair: Lot Size ↔ Lots/Year */}
+            <div className="rounded-xl border-2 border-orange-200 bg-orange-50/40 p-4 mb-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Link2 className="w-4 h-4 text-[#e85c1a] shrink-0" />
+                <span className="text-xs font-semibold text-[#e85c1a] uppercase tracking-wide">
+                  Linked — Lot Size × Lots/Year = Annual Volume
+                </span>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-1">
-                  Lot Size (units)
-                  <HelpTooltip content="Units produced per production run. Setup cost is amortised over the lot: a larger lot reduces the per-part setup cost, lowering the total." />
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  {...register('lot_size')}
-                  className={inputClass(!!errors.lot_size)}
-                />
-                <FieldError name="lot_size" />
+
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-end gap-3">
+                {/* Lot Size */}
+                <div className="flex-1">
+                  <label className="flex items-center gap-1 text-sm font-medium text-gray-700 mb-1">
+                    Lot Size (units)
+                    <HelpTooltip content="Units produced per production run. Setup cost is amortised over the lot: a larger lot reduces the per-part setup cost, lowering the total." />
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    {...lotSizeField}
+                    onChange={(e) => {
+                      lotSizeField.onChange(e);
+                      const ls = Number(e.target.value);
+                      const vol = Number(getValues('annual_volume'));
+                      if (ls >= 1 && vol >= 1) {
+                        setValue('lots_per_year', Math.max(1, Math.round(vol / ls)), {
+                          shouldValidate: false,
+                          shouldDirty: true,
+                        });
+                      }
+                    }}
+                    className={inputClass(!!errors.lot_size)}
+                  />
+                  <FieldError name="lot_size" />
+                </div>
+
+                {/* Chain connector */}
+                <div className="flex items-center justify-center sm:pb-2 sm:px-1 gap-1 text-orange-400">
+                  <div className="hidden sm:block h-px w-5 bg-orange-300" />
+                  <div className="w-8 h-8 rounded-full bg-white border-2 border-orange-300 flex items-center justify-center shadow-sm">
+                    <Link2 className="w-3.5 h-3.5 text-[#e85c1a]" />
+                  </div>
+                  <div className="hidden sm:block h-px w-5 bg-orange-300" />
+                </div>
+
+                {/* Lots per Year */}
+                <div className="flex-1">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Lots per Year</label>
+                  <input
+                    type="number"
+                    min="1"
+                    {...lotsPerYearField}
+                    onChange={(e) => {
+                      lotsPerYearField.onChange(e);
+                      const lpy = Number(e.target.value);
+                      const vol = Number(getValues('annual_volume'));
+                      if (lpy >= 1 && vol >= 1) {
+                        setValue('lot_size', Math.max(1, Math.round(vol / lpy)), {
+                          shouldValidate: false,
+                          shouldDirty: true,
+                        });
+                      }
+                    }}
+                    className={inputClass(!!errors.lots_per_year)}
+                  />
+                  <FieldError name="lots_per_year" />
+                </div>
               </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Lots per Year</label>
-                <input
-                  type="number"
-                  min="1"
-                  {...register('lots_per_year')}
-                  className={inputClass(!!errors.lots_per_year)}
-                />
-                <FieldError name="lots_per_year" />
+
+              {/* Live formula status bar */}
+              <div className={`mt-3 flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium ${
+                isBalanced
+                  ? 'bg-green-50 border border-green-200 text-green-700'
+                  : 'bg-amber-50 border border-amber-200 text-amber-700'
+              }`}>
+                <span className="font-mono">
+                  {lotSizeNum.toLocaleString()} × {lotsPerYearNum.toLocaleString()} = {computedProduct.toLocaleString()} units
+                </span>
+                {isBalanced ? (
+                  <span className="ml-auto shrink-0">✓ Balanced</span>
+                ) : (
+                  <span className="ml-auto shrink-0">≠ {annualVolumeNum.toLocaleString()} (Annual)</span>
+                )}
               </div>
+            </div>
+
+            {/* Other batch fields */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Shifts per Day</label>
                 <input
