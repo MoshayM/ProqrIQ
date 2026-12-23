@@ -1,7 +1,14 @@
 import React, { useState, useCallback } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ChevronUp, RotateCcw, RefreshCw, Loader2 } from 'lucide-react'
-import type { CostEstimateResult, AICycleTimeStep, AIMaterialBreakdown } from '@shared/types'
+import type { CostEstimateResult, AICycleTimeStep, AIMaterialBreakdown, DrawingAnalysisResult, AIMachiningParams, AIMachineHourlyRate } from '@shared/types'
 import { cn } from '../../../lib/utils'
+import { api } from '../../../lib/api'
+import { WeightBasisPanel }         from '../../../components/estimation/WeightBasisPanel'
+import { FeatureChecksPanel }       from '../../../components/estimation/FeatureChecksPanel'
+import { MachiningParamsDisplay }   from '../../../components/estimation/MachiningParamsDisplay'
+import { MachineRatePanel }         from '../../../components/estimation/MachineRatePanel'
+import { MachiningParamsEditor }    from '../../../components/quote/MachiningParamsEditor'
 
 interface Props {
   estimate: CostEstimateResult
@@ -9,6 +16,8 @@ interface Props {
   marginPct?: number
   onRegenerate?: (instructions: string) => Promise<void>
   isRegenerating?: boolean
+  quotationId?: string
+  drawingAnalysis?: DrawingAnalysisResult | null
 }
 
 interface MatEdit {
@@ -185,10 +194,35 @@ function buildInstructions(
 // ─── Main component ────────────────────────────────────────────────────────────
 export default function CostBreakdownDetail({
   estimate, lotSize, marginPct = 16, onRegenerate, isRegenerating = false,
+  quotationId, drawingAnalysis,
 }: Props) {
   const matBreaks: AIMaterialBreakdown[] = estimate.material_breakdowns ?? []
   const steps: AICycleTimeStep[]         = estimate.cycle_time_steps    ?? []
   const oh = estimate.overhead_detail
+
+  // DB cycle time steps (needed for MachiningParamsEditor modal)
+  const { data: dbStepsData, refetch: refetchDbSteps } = useQuery({
+    queryKey: ['cycle-times', quotationId],
+    queryFn: () => api.cycleTime(quotationId!).list(),
+    enabled: !!quotationId,
+    staleTime: 30_000,
+  })
+  const dbSteps: Array<{ id: string; step_number: number; process_name: string; operation_type: string | null; machining_params_json: string | null; notes: string | null; source_tier: number; machine_model: string | null; machine_cycle_time_min: number | null }> =
+    (dbStepsData as { data?: unknown[] } | undefined)?.data as never ?? []
+
+  const dbStepByNumber = React.useMemo(() => {
+    const m: Record<number, typeof dbSteps[number]> = {}
+    for (const s of dbSteps) m[s.step_number] = s
+    return m
+  }, [dbSteps])
+
+  // MachiningParamsEditor modal state
+  const [machEditorStep, setMachEditorStep] = useState<typeof dbSteps[number] | null>(null)
+
+  // Merged feasibility checks (estimate first, then drawing analysis fallback)
+  const feasibilityChecks = estimate.feasibility_checks?.length
+    ? estimate.feasibility_checks
+    : drawingAnalysis?.feature_feasibility_checks ?? null
 
   // ── Initial state from AI data ─────────────────────────────────────────────
   const initMat = useCallback((): MatEdit[] =>
@@ -300,6 +334,9 @@ export default function CostBreakdownDetail({
         )}
       </div>
 
+      {/* ── FEATURE FEASIBILITY CHECKS ── */}
+      <FeatureChecksPanel checks={feasibilityChecks} />
+
       {/* ── MATERIAL ── */}
       {hasMat && (
         <div>
@@ -385,6 +422,9 @@ export default function CostBreakdownDetail({
           )}
         </div>
       )}
+
+      {/* ── WEIGHT BASIS ── */}
+      <WeightBasisPanel weightCalc={estimate.weight_calc} />
 
       {/* ── MANUFACTURING ── */}
       {hasMfg && (
@@ -491,6 +531,27 @@ export default function CostBreakdownDetail({
                             <span className="font-mono text-xs font-bold text-[#1e2d4e]">€{f2(c.total)}</span>
                           </div>
                         </div>
+
+                        {/* Machining parameters display */}
+                        {step.machining_params && (
+                          <MachiningParamsDisplay
+                            params={step.machining_params as unknown as Record<string, unknown>}
+                            ctSec={step.cycle_time_sec}
+                            onConfigureClick={
+                              quotationId && dbStepByNumber[step.step_number]
+                                ? () => setMachEditorStep(dbStepByNumber[step.step_number])
+                                : undefined
+                            }
+                          />
+                        )}
+
+                        {/* Machine rate basis */}
+                        {step.machine_rate_basis && (
+                          <MachineRatePanel
+                            basis={step.machine_rate_basis as unknown as AIMachineHourlyRate}
+                            computedRate={e.machine_rate_eur_hr}
+                          />
+                        )}
                       </div>
                     )}
                   </div>
@@ -632,6 +693,19 @@ export default function CostBreakdownDetail({
             </button>
           </div>
         </div>
+      )}
+
+      {/* ── MachiningParamsEditor modal ── */}
+      {machEditorStep && quotationId && (
+        <MachiningParamsEditor
+          step={machEditorStep}
+          quotationId={quotationId}
+          onClose={() => setMachEditorStep(null)}
+          onSaved={() => {
+            setMachEditorStep(null)
+            refetchDbSteps()
+          }}
+        />
       )}
     </div>
   )

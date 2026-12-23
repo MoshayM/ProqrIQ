@@ -62,7 +62,13 @@ function NewQuoteInner() {
           try {
             const part: any = await api.parts.get(quote.part_id)
             if (part?.ai_inference_json) {
-              context.setDrawingAnalysis(part.ai_inference_json)
+              const inf: any = part.ai_inference_json
+              context.setDrawingAnalysis({
+                ...inf,
+                feature_feasibility_checks: Array.isArray(inf?.feature_feasibility_checks)
+                  ? inf.feature_feasibility_checks
+                  : [],
+              })
             } else if (part) {
               context.setDrawingAnalysis({
                 part_name:             part.part_name,
@@ -79,6 +85,7 @@ function NewQuoteInner() {
                 inferred_process_steps:[],
                 confidence_score:      quote.confidence_score ?? 80,
                 raw_analysis:          {},
+                feature_feasibility_checks: [],
               })
             }
           } catch { /* part fetch failed — continue without drawing analysis */ }
@@ -104,19 +111,27 @@ function NewQuoteInner() {
               notes:       l.assumption_note ?? null,
               sort_order:  l.display_order ?? 0,
             })),
-            cycle_time_steps: (quote.cycle_time_steps as any[] ?? []).map((s: any) => ({
-              step_number:         s.step_number,
-              process_name:        s.process_name,
-              machine_model:       s.machine_model ?? null,
-              cycle_time_sec:      s.cycle_time_sec ?? (s.machine_cycle_time_min != null ? s.machine_cycle_time_min * 60 : null),
-              setup_time_min:      s.setup_time_min ?? s.machine_setup_time_min ?? null,
-              labour_cost_eur:     s.labour_cost_eur ?? s.labour_cost_per_part ?? null,
-              machine_cost_eur:    s.machine_cost_eur ?? s.machine_cost_per_part ?? null,
-              machine_rate_eur_hr: s.machine_rate_eur_hr ?? s.machine_rate_per_hr ?? null,
-              labour_rate_eur_hr:  s.labour_rate_eur_hr ?? s.labour_rate_per_hr ?? null,
-              notes:               s.notes ?? null,
-              source_tier:         s.source_tier ?? 5,
-            })),
+            cycle_time_steps: (quote.cycle_time_steps as any[] ?? []).map((s: any) => {
+              const rawParams = s.machining_params_json
+                ? (() => { try { return JSON.parse(s.machining_params_json) } catch { return null } })()
+                : null
+              const { machine_rate_basis = null, ...machiningParamsOnly } = rawParams ?? {}
+              return {
+                step_number:         s.step_number,
+                process_name:        s.process_name,
+                machine_model:       s.machine_model ?? null,
+                cycle_time_sec:      s.cycle_time_sec ?? (s.machine_cycle_time_min != null ? s.machine_cycle_time_min * 60 : null),
+                setup_time_min:      s.setup_time_min ?? s.machine_setup_time_min ?? null,
+                labour_cost_eur:     s.labour_cost_eur ?? s.labour_cost_per_part ?? null,
+                machine_cost_eur:    s.machine_cost_eur ?? s.machine_cost_per_part ?? null,
+                machine_rate_eur_hr: s.machine_rate_eur_hr ?? s.machine_rate_per_hr ?? null,
+                labour_rate_eur_hr:  s.labour_rate_eur_hr ?? s.labour_rate_per_hr ?? null,
+                notes:               s.notes ?? null,
+                source_tier:         s.source_tier ?? 5,
+                machining_params:    rawParams ? machiningParamsOnly : null,
+                machine_rate_basis:  machine_rate_basis ?? null,
+              }
+            }),
             material_breakdowns: (quote.material_breakdowns as any[] ?? []).map((m: any) => ({
               material_name:    m.material_name,
               material_grade:   m.material_grade ?? m.grade ?? null,

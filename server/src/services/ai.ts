@@ -82,6 +82,8 @@ const cycleTimeStepSchema = z.object({
   labour_rate_eur_hr:   z.number().nullish(),
   notes:                z.string().nullish(),
   source_tier:          z.number().int().min(1).max(5).optional(),
+  machining_params:     z.record(z.unknown()).nullish(),
+  machine_rate_basis:   z.record(z.unknown()).nullish(),
 })
 
 const materialBreakdownSchema = z.object({
@@ -128,6 +130,8 @@ const aiCostResponseSchema = z.object({
     qc_pct:        z.number(),
     base_cost_eur: z.number(),
   }).nullish(),
+  weight_calc:          z.record(z.unknown()).nullish(),
+  feasibility_checks:   z.array(z.record(z.unknown())).optional().default([]),
 })
 
 // ─── Source-tier coercion helper ─────────────────────────────────────────────
@@ -184,6 +188,9 @@ export async function analyseDrawing(
   "feasibility_notes": "string or null",
   "inferred_process_steps": [
     { "step_number": 1, "process_name": "string", "machine_model": "string or null", "notes": "string or null" }
+  ],
+  "feature_feasibility_checks": [
+    { "feature": "string — feature name e.g. M6 threaded hole", "type": "string — e.g. threading, drilling, slot, pocket, radius", "dimension": "string — e.g. M6x1.0 depth 15mm", "status": "feasible|marginal|infeasible", "reason": "string — brief explanation", "process_impact": "string — manufacturing impact and estimated CT" }
   ],
   "confidence_score": number between 0 and 100
 }`
@@ -260,6 +267,9 @@ ${jsonSchema}`
     feasibility_notes: (parsed.feasibility_notes as string | null) ?? null,
     inferred_process_steps: Array.isArray(parsed.inferred_process_steps)
       ? (parsed.inferred_process_steps as DrawingAnalysisResult['inferred_process_steps'])
+      : [],
+    feature_feasibility_checks: Array.isArray(parsed.feature_feasibility_checks)
+      ? (parsed.feature_feasibility_checks as DrawingAnalysisResult['feature_feasibility_checks'])
       : [],
     confidence_score: (parsed.confidence_score as number) ?? 0,
     raw_analysis: parsed,
@@ -419,9 +429,9 @@ ${kbEntriesText}
 7. final_price_eur = overall_cost_eur (no margin — applied externally).
 8. routing_path = short e.g. "DE" or "CN→DE".
 9. Output ONLY valid JSON. No markdown fences. No preamble.
-10. STRICT SIZE LIMITS — your whole response must be under 1800 tokens:
+10. SIZE LIMITS — your whole response must be under 3500 tokens:
     • cost_lines: max 6 items (consolidate overheads into 1 line)
-    • cycle_time_steps: max 4 steps (one per distinct machining operation)
+    • cycle_time_steps: max 6 steps (one per distinct machining operation)
     • material_breakdowns: max 2 items
     • assumptions: max 1 item
     • value_engineering: max 1 item
@@ -431,16 +441,28 @@ ${kbEntriesText}
     • machine_rate_eur_hr and labour_rate_eur_hr: REQUIRED in every cycle_time_step
 11. Every cycle_time_step MUST include machine_rate_eur_hr (€/hr for the machine) and labour_rate_eur_hr (€/hr for the operator). These are the hourly rates, not the per-part costs. Use regional benchmark rates if not in KB.
 12. Always include overhead_detail with overhead_pct, burden_pct, qc_pct (all as percentages 0-100), and base_cost_eur (the manufacturing cost the percentages apply to).
+13. For every cycle_time_step include "machining_params" with the physics parameters for that operation. Examples:
+    MILLING: {"category":"milling","subtype":"face_milling","feature_description":"Top face 120×80mm","milling_axes":"3-axis","num_setups":1,"tool_diameter_mm":80,"num_teeth":8,"max_cutting_depth_ap_mm":2.5,"feed_per_tooth_fz_mm":0.12,"cutting_speed_vc_m_min":180,"cutting_width_factor_pct":65,"shear_strength_mpa":null,"feature_length_mm":120,"feature_width_mm":80,"feature_depth_mm":2.5,"tool_move_time_s":2.0,"operations_count":1}
+    TURNING: {"category":"turning","subtype":"external_longitudinal","feature_description":"Outer Ø45mm L=60mm","min_diameter_mm":42,"max_diameter_mm":45,"horizontal_length_mm":60,"feed_per_rev_fn_mm":0.35,"cutting_speed_vc_m_min":280,"max_layer_width_mm":2.0,"tool_move_time_s":1.0,"operations_count":2}
+    DRILLING: {"category":"drilling","subtype":"drilling","feature_description":"Ø6mm×4 through holes","hole_diameter_mm":6,"hole_depth_mm":20,"feed_per_rev_fn_mm":0.08,"cutting_speed_vc_m_min":80,"nose_angle_deg":118,"tool_move_time_s":1.0,"operations_count":4}
+    TAPPING: {"category":"tapping","subtype":"thread_tapping","feature_description":"M6 threaded holes","thread_pitch_mm":1.0,"tap_diameter_mm":6,"thread_length_mm":15,"cutting_speed_vc_m_min":15,"tool_move_time_s":1.0,"operations_count":4}
+    REAMING: {"category":"reaming","subtype":"reaming","feature_description":"Ø12H7 precision bore","hole_diameter_mm":12,"hole_depth_mm":25,"feed_per_rev_fn_mm":0.5,"cutting_speed_vc_m_min":8,"nose_angle_deg":45,"tool_move_time_s":1.5,"operations_count":1}
+    BORING: {"category":"boring","subtype":"boring","feature_description":"Ø50H6 bore","bore_diameter_mm":50,"bore_length_mm":40,"feed_per_rev_fn_mm":0.2,"cutting_speed_vc_m_min":100,"nose_angle_deg":180,"tool_move_time_s":2.0,"operations_count":1}
+    GRINDING: {"category":"grinding","subtype":"between_centers","feature_description":"Outer Ø25h6 ground surface","workpiece_diameter_mm":25,"workpiece_length_mm":80,"num_cuts":4,"cutting_speed_grinding_m_sec":30,"grinding_wheel_width_mm":25,"tool_move_time_s":5.0,"operations_count":1}
+14. For every cycle_time_step include "machine_rate_basis" showing the cost components behind machine_rate_eur_hr:
+    {"machine_name":"CNC Milling Center","machine_purchase_cost_eur":180000,"machine_lifetime_years":10,"annual_production_hours":1760,"utilization_pct":75,"power_kw":15,"energy_cost_eur_kwh":0.18,"depreciation_pct":10,"maintenance_pct_annual":3,"consumable_pct":2,"floor_space_cost_eur_yr":3600,"computed_machine_rate_eur_hr":72}
+15. Include top-level "weight_calc" showing how material weight was derived from the drawing:
+    {"method":"volume_x_density","dimensions_used":{"l_mm":120,"w_mm":80,"h_mm":25},"volume_formula":"L × W × H","volume_cm3":240,"density_material":"Steel DC01","density_g_cm3":7.85,"gross_weight_g":1884,"scrap_allowance_pct":25,"net_weight_g":1507,"note":"Bounding box volume, 25% scrap for CNC machining from solid"}
 
-Required JSON (use this exact compact format):
-{"confidence_score":85,"kb_coverage_pct":70,"overall_cost_eur":12.50,"final_price_eur":12.50,"one_time_cost_eur":500.00,"routing_path":"DE","ai_reasoning":"DC01 stamped in DE at standard regional rates.","cost_lines":[{"category":"material","label":"Steel DC01","value_eur":3.20,"source_tier":1,"source_ref":null,"is_one_time":false,"notes":null,"sort_order":1},{"category":"manufacturing","label":"Blanking+Forming","value_eur":4.50,"source_tier":2,"source_ref":null,"is_one_time":false,"notes":null,"sort_order":2},{"category":"overheads","label":"Overhead+Burden+QC","value_eur":2.80,"source_tier":3,"source_ref":null,"is_one_time":false,"notes":null,"sort_order":3},{"category":"manufacturing","label":"Tooling NRE","value_eur":500.00,"source_tier":3,"source_ref":null,"is_one_time":true,"notes":null,"sort_order":4}],"cycle_time_steps":[{"step_number":1,"process_name":"Blanking","machine_model":null,"cycle_time_sec":12.5,"setup_time_min":30,"labour_cost_eur":0.40,"machine_cost_eur":0.80,"machine_rate_eur_hr":230,"labour_rate_eur_hr":38,"notes":null,"source_tier":2}],"material_breakdowns":[{"material_name":"Steel DC01","material_grade":"DC01","quantity_kg":0.18,"price_per_kg_eur":0.95,"scrap_pct":5,"total_cost_eur":3.20,"source_tier":1,"source_ref":null,"notes":null}],"assumptions":[{"field_name":"machine_rate","assumed_value":"230 EUR/hr","impact_eur":0.5,"notes":null}],"value_engineering":[{"suggestion":"Progressive die tooling","saving_eur":1.20,"saving_pct":9.6,"effort":"medium","category":"process","notes":null}],"clarification_questions":[],"overhead_detail":{"overhead_pct":8,"burden_pct":3,"qc_pct":2.5,"base_cost_eur":4.50}}`
+Required JSON (use this compact format):
+{"confidence_score":85,"kb_coverage_pct":70,"overall_cost_eur":12.50,"final_price_eur":12.50,"one_time_cost_eur":500.00,"routing_path":"DE","ai_reasoning":"DC01 stamped in DE at standard regional rates.","cost_lines":[{"category":"material","label":"Steel DC01","value_eur":3.20,"source_tier":1,"source_ref":null,"is_one_time":false,"notes":null,"sort_order":1},{"category":"manufacturing","label":"Blanking+Forming","value_eur":4.50,"source_tier":2,"source_ref":null,"is_one_time":false,"notes":null,"sort_order":2},{"category":"overheads","label":"Overhead+Burden+QC","value_eur":2.80,"source_tier":3,"source_ref":null,"is_one_time":false,"notes":null,"sort_order":3},{"category":"manufacturing","label":"Tooling NRE","value_eur":500.00,"source_tier":3,"source_ref":null,"is_one_time":true,"notes":null,"sort_order":4}],"cycle_time_steps":[{"step_number":1,"process_name":"Blanking","machine_model":null,"cycle_time_sec":12.5,"setup_time_min":30,"labour_cost_eur":0.40,"machine_cost_eur":0.80,"machine_rate_eur_hr":230,"labour_rate_eur_hr":38,"notes":null,"source_tier":2,"machining_params":{"category":"milling","subtype":"face_milling","feature_description":"Top face","milling_axes":"3-axis","num_setups":1,"tool_diameter_mm":80,"num_teeth":8,"max_cutting_depth_ap_mm":2.5,"feed_per_tooth_fz_mm":0.12,"cutting_speed_vc_m_min":180,"cutting_width_factor_pct":65,"shear_strength_mpa":null,"feature_length_mm":120,"feature_width_mm":80,"feature_depth_mm":2.5,"tool_move_time_s":2.0,"operations_count":1},"machine_rate_basis":{"machine_name":"CNC Mill","machine_purchase_cost_eur":180000,"machine_lifetime_years":10,"annual_production_hours":1760,"utilization_pct":75,"power_kw":15,"energy_cost_eur_kwh":0.18,"depreciation_pct":10,"maintenance_pct_annual":3,"consumable_pct":2,"floor_space_cost_eur_yr":3600,"computed_machine_rate_eur_hr":72}}],"material_breakdowns":[{"material_name":"Steel DC01","material_grade":"DC01","quantity_kg":0.18,"price_per_kg_eur":0.95,"scrap_pct":5,"total_cost_eur":3.20,"source_tier":1,"source_ref":null,"notes":null}],"assumptions":[{"field_name":"machine_rate","assumed_value":"230 EUR/hr","impact_eur":0.5,"notes":null}],"value_engineering":[{"suggestion":"Progressive die tooling","saving_eur":1.20,"saving_pct":9.6,"effort":"medium","category":"process","notes":null}],"clarification_questions":[],"overhead_detail":{"overhead_pct":8,"burden_pct":3,"qc_pct":2.5,"base_cost_eur":4.50},"weight_calc":{"method":"volume_x_density","dimensions_used":{"l_mm":120,"w_mm":80,"h_mm":25},"volume_formula":"L × W × H","volume_cm3":240,"density_material":"Steel DC01","density_g_cm3":7.85,"gross_weight_g":1884,"scrap_allowance_pct":5,"net_weight_g":1794,"note":"Bounding box volume"},"feasibility_checks":[]}`
 
   // ── Step 4: Call AI via router ───────────────────────────────────────────────
   const rawText = await completeWithRouter({
     task:    input.is_bulk ? 'bulk_costing' : 'costing',
     userId:  input.user_id ?? 'system',
     quoteId: quotation_id,
-    request: { systemPrompt, userPrompt, maxTokens: 2048, temperature: 0 },
+    request: { systemPrompt, userPrompt, maxTokens: 4096, temperature: 0 },
   })
 
   // ── Step 5: Parse + validate JSON ───────────────────────────────────────────
@@ -450,7 +472,7 @@ Required JSON (use this exact compact format):
     console.error('[AI] costOnePart response failed schema validation', validated.error.flatten())
     throw new Error(`AI response did not match expected schema: ${JSON.stringify(validated.error.flatten().fieldErrors)}`)
   }
-  const aiResult = validated.data as CostEstimateResult & { clarification_questions?: string[] }
+  const aiResult = validated.data as unknown as CostEstimateResult & { clarification_questions?: string[] }
 
   // ── Step 5b: Derive overall/final from cost_lines if AI omitted them ───────────
   if ((aiResult.overall_cost_eur ?? 0) === 0 && (aiResult.cost_lines?.length ?? 0) > 0) {
@@ -512,6 +534,8 @@ Required JSON (use this exact compact format):
     ai_reasoning: aiResult.ai_reasoning ?? '',
     clarification_questions: [],
     overhead_detail: aiResult.overhead_detail ?? null,
+    weight_calc: (aiResult as CostEstimateResult).weight_calc ?? null,
+    feasibility_checks: (aiResult as CostEstimateResult).feasibility_checks ?? [],
   }
 }
 
@@ -544,6 +568,11 @@ async function persistCostEstimate(
 
   // cycle_time_steps
   for (const step of aiResult.cycle_time_steps ?? []) {
+    const mp = (step as AICycleTimeStep).machining_params as unknown as Record<string, unknown> | null | undefined
+    const mrb = (step as AICycleTimeStep).machine_rate_basis as unknown as Record<string, unknown> | null | undefined
+    const opType = mp && typeof mp === 'object' && 'category' in mp
+      ? String(mp.category ?? '')
+      : null
     await db.insert(cycleTimeSteps).values({
       quotation_id: quotationId,
       step_number: step.step_number,
@@ -555,6 +584,8 @@ async function persistCostEstimate(
       total_cost_per_part: (step.labour_cost_eur ?? 0) + (step.machine_cost_eur ?? 0),
       source_tier: step.source_tier,
       notes: step.notes ?? null,
+      operation_type: opType,
+      machining_params_json: mp ? JSON.stringify({ ...mp, machine_rate_basis: mrb ?? null }) : null,
     })
   }
 

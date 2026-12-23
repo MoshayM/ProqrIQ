@@ -728,6 +728,8 @@ export default function Step4() {
           lotSize={context.productionParams?.lot_size ?? 100}
           marginPct={16}
           isRegenerating={isRegenerating}
+          quotationId={context.quotationId ?? undefined}
+          drawingAnalysis={context.drawingAnalysis ?? null}
           onRegenerate={async (instructions) => {
             if (!context.quotationId) return
             setIsRegenerating(true)

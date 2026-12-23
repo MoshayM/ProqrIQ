@@ -10,6 +10,17 @@ export interface ProcessStep {
   notes?: string | null;
 }
 
+// ─── Feature feasibility check ────────────────────────────────────────────────
+
+export interface AIFeatureFeasibilityCheck {
+  feature: string;
+  type: string;
+  dimension: string;
+  status: 'feasible' | 'marginal' | 'infeasible';
+  reason: string;
+  process_impact: string;
+}
+
 // ─── Drawing Analysis Result ──────────────────────────────────────────────────
 
 export interface DrawingAnalysisResult {
@@ -27,6 +38,7 @@ export interface DrawingAnalysisResult {
   inferred_process_steps: ProcessStep[];
   confidence_score: number;
   raw_analysis: Record<string, unknown>;
+  feature_feasibility_checks?: AIFeatureFeasibilityCheck[] | null;
 }
 
 // ─── Cost Line (AI output shape, before DB write) ─────────────────────────────
@@ -40,6 +52,104 @@ export interface AICostLine {
   is_one_time: boolean;
   notes: string | null;
   sort_order: number;
+}
+
+// ─── Machining parameters per cycle time step ─────────────────────────────────
+
+export type MachiningCategory =
+  | 'milling'
+  | 'turning'
+  | 'drilling'
+  | 'reaming'
+  | 'boring'
+  | 'tapping'
+  | 'grinding'
+  | 'gear_hobbing'
+  | 'gear_broaching'
+  | 'other'
+
+export interface AIMachiningParams {
+  category: MachiningCategory;
+  subtype: string;
+  feature_description: string | null;
+
+  // Milling
+  milling_axes?: '3-axis' | '4-axis' | '5-axis' | null;
+  num_setups?: number | null;
+  tool_diameter_mm?: number | null;
+  num_teeth?: number | null;
+  max_cutting_depth_ap_mm?: number | null;
+  feed_per_tooth_fz_mm?: number | null;
+  cutting_speed_vc_m_min?: number | null;
+  cutting_width_factor_pct?: number | null;
+  shear_strength_mpa?: number | null;
+  feature_length_mm?: number | null;
+  feature_width_mm?: number | null;
+  feature_depth_mm?: number | null;
+
+  // Turning
+  min_diameter_mm?: number | null;
+  max_diameter_mm?: number | null;
+  horizontal_length_mm?: number | null;
+  feed_per_rev_fn_mm?: number | null;
+  max_layer_width_mm?: number | null;
+  tool_width_mm?: number | null;
+
+  // Drilling / Reaming / Boring
+  hole_diameter_mm?: number | null;
+  hole_depth_mm?: number | null;
+  nose_angle_deg?: number | null;
+  bore_diameter_mm?: number | null;
+  bore_length_mm?: number | null;
+
+  // Tapping
+  thread_pitch_mm?: number | null;
+  tap_diameter_mm?: number | null;
+  thread_length_mm?: number | null;
+
+  // Grinding
+  grinding_wheel_diameter_mm?: number | null;
+  grinding_wheel_width_mm?: number | null;
+  workpiece_diameter_mm?: number | null;
+  workpiece_length_mm?: number | null;
+  workpiece_speed_m_sec?: number | null;
+  cutting_speed_grinding_m_sec?: number | null;
+  num_cuts?: number | null;
+  radial_infeed_mm?: number | null;
+
+  // Common
+  tool_move_time_s: number;
+  operations_count: number;
+}
+
+export interface AIMachineHourlyRate {
+  machine_name: string | null;
+  machine_purchase_cost_eur: number | null;
+  machine_lifetime_years: number | null;
+  annual_production_hours: number | null;
+  utilization_pct: number | null;
+  power_kw: number | null;
+  energy_cost_eur_kwh: number | null;
+  depreciation_pct: number | null;
+  maintenance_pct_annual: number | null;
+  consumable_pct: number | null;
+  floor_space_cost_eur_yr: number | null;
+  computed_machine_rate_eur_hr: number | null;
+}
+
+// ─── Weight calculation derivation ───────────────────────────────────────────
+
+export interface AIWeightCalc {
+  method: 'volume_x_density' | 'direct' | 'estimated';
+  dimensions_used: Record<string, number | null>;
+  volume_formula: string;
+  volume_cm3: number | null;
+  density_material: string | null;
+  density_g_cm3: number | null;
+  gross_weight_g: number | null;
+  scrap_allowance_pct: number | null;
+  net_weight_g: number | null;
+  note: string | null;
 }
 
 // ─── Cycle Time Step (AI output shape) ───────────────────────────────────────
@@ -56,6 +166,8 @@ export interface AICycleTimeStep {
   labour_rate_eur_hr: number | null;
   notes: string | null;
   source_tier: SourceTier;
+  machining_params?: AIMachiningParams | null;
+  machine_rate_basis?: AIMachineHourlyRate | null;
 }
 
 export interface AIOverheadDetail {
@@ -116,6 +228,8 @@ export interface CostEstimateResult {
   ai_reasoning: string;
   clarification_questions?: string[] | null;
   overhead_detail?: AIOverheadDetail | null;
+  weight_calc?: AIWeightCalc | null;
+  feasibility_checks?: AIFeatureFeasibilityCheck[] | null;
 }
 
 // ─── Part context passed into cost estimator ─────────────────────────────────
