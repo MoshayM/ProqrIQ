@@ -29,6 +29,7 @@ interface Quotation {
   confidence_score: number | null
   cost_eur: number | null
   created_at: string
+  updated_at: string
   part: { id: string; name: string; part_number: string | null; commodity_type: string } | null
 }
 
@@ -218,13 +219,13 @@ export default function Dashboard() {
     [quotes],
   )
 
-  const lastInProgress = useMemo(
-    () => [...quotes]
+  const lastInProgress = useMemo(() => {
+    const editable = [...quotes]
       .filter(q => q.status === 'draft' || q.status === 'in_review')
-      .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-      [0] ?? null,
-    [quotes],
-  )
+      .sort((a, b) => new Date(b.updated_at ?? b.created_at).getTime() - new Date(a.updated_at ?? a.created_at).getTime())
+    // Prefer quotes that have a linked part (non-empty meaningful drafts)
+    return editable.find(q => q.part !== null) ?? editable[0] ?? null
+  }, [quotes])
 
   const pendingList = useMemo(() => quotes.filter(q => q.status === 'pending_approval'), [quotes])
   const canApprove = user?.role === 'ceo' || user?.role === 'admin' || user?.role === 'developer'

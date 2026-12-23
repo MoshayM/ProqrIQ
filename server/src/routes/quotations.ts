@@ -285,6 +285,7 @@ router.get('/:id', requireAuth, async (req: Request, res: Response) => {
 
     const result: any = {
       ...quote,
+      cost_eur: quote.overall_cost_eur,   // alias used by QuoteDetail component
       rollup_json: quote.rollup_json ? JSON.parse(quote.rollup_json as string) : null,
       cost_lines: lines,
       cycle_time_steps: steps,

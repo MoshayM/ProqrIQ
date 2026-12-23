@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   ArrowLeft, CheckCircle, XCircle, Send, Archive, RotateCcw, Download, FileText, Loader2,
-  Clock, RefreshCw, Share2, Copy, X, Copy as CloneIcon, MessageSquare, Eye as ViewIcon, Link2,
+  Clock, RefreshCw, Share2, Copy, X, Copy as CloneIcon, MessageSquare, Eye as ViewIcon, Link2, Zap,
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { exportQuoteToPDF } from '../../services/pdfExport'
@@ -441,7 +441,7 @@ export default function QuoteDetail() {
             {quotation.confidence_score !== null && (
               <ConfidenceArc score={quotation.confidence_score} />
             )}
-            {quotation.cost_eur !== null ? (
+            {quotation.cost_eur != null ? (
               <div className="text-right">
                 <p className="text-xs text-[#9aa3b2] mb-1 font-medium uppercase tracking-wider">Total Cost</p>
                 <p className="font-mono text-3xl font-bold text-[#0f1729]">
@@ -456,6 +456,32 @@ export default function QuoteDetail() {
       </motion.div>
 
       {/* Action bar */}
+      {/* Continue in Wizard banner — for draft/in-review quotes */}
+      {(quotation.status === 'draft' || quotation.status === 'in_review') && (
+        <motion.div
+          initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.08, duration: 0.3 }}
+          className="flex items-center justify-between bg-gradient-to-r from-orange-50 to-amber-50 border border-orange-200 rounded-xl px-4 py-3"
+        >
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-[#e85c1a]/10 flex items-center justify-center flex-shrink-0">
+              <Zap className="w-4 h-4 text-[#e85c1a]" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-[#1e2d4e]">This quote is still in progress</p>
+              <p className="text-xs text-[#9aa3b2] mt-0.5">Open the wizard to continue costing this part</p>
+            </div>
+          </div>
+          <Button
+            size="sm"
+            onClick={() => navigate(`/quotes/new?resume=${id}`)}
+            className="bg-[#e85c1a] hover:bg-[#d14e0f] text-white font-semibold gap-1.5 flex-shrink-0"
+          >
+            Continue in Wizard <Zap className="w-3.5 h-3.5" />
+          </Button>
+        </motion.div>
+      )}
+
       <motion.div
         initial={{ opacity: 0 }} animate={{ opacity: 1 }}
         transition={{ delay: 0.1, duration: 0.3 }}

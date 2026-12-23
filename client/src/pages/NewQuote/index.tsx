@@ -114,11 +114,11 @@ function NewQuoteInner() {
           })
         }
 
-        // Determine which step to resume at
+        // Determine which step to resume at — need both drawing + production for step 4
         let step: WizardStep = 1
-        if (quote.cost_lines?.length > 0)   step = 5
-        else if (quote.supplier_country)    step = 4
-        else if (quote.part_id)             step = 3
+        if (quote.cost_lines?.length > 0)                    step = 5
+        else if (quote.part_id && quote.supplier_country)    step = 4
+        else if (quote.part_id)                              step = 3
         setStep(step)
       } catch {
         // If restore fails, just start fresh at step 1
