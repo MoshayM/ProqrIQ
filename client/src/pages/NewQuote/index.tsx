@@ -190,7 +190,7 @@ function NewQuoteInner() {
                   <div
                     className={cn('flex flex-col items-center', isVisited && 'cursor-pointer group')}
                     onClick={isVisited ? () => setStep(step.number as WizardStep) : undefined}
-                    title={isVisited ? `Return to ${step.label}` : undefined}
+                    title={isVisited ? `Go back to ${step.label}` : undefined}
                   >
                     <motion.div
                       animate={{
@@ -269,7 +269,7 @@ function NewQuoteInner() {
           disabled={currentStep === 1}
           iconLeft={<ChevronLeft className="w-4 h-4" />}
         >
-          Back
+          {currentStep > 1 ? `Back to ${STEPS[currentStep - 2].label}` : 'Back'}
         </Button>
         <div className="flex items-center gap-2">
           {STEPS.map(s => (

@@ -106,7 +106,7 @@ export default function Step5() {
         </div>
         <button
           onClick={() => context.setStep(4)}
-          className="inline-flex items-center gap-1 text-sm text-[#9aa3b2] hover:text-[#4a5568] font-medium transition-colors mt-1"
+          className="inline-flex items-center gap-1 text-sm text-[#e85c1a] hover:text-[#c94d10] font-medium transition-colors mt-1"
         >
           <ChevronLeft className="w-4 h-4" />
           Back to Estimate
