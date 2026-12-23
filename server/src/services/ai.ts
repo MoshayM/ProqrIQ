@@ -326,10 +326,35 @@ export async function costOnePart(input: CostInput): Promise<CostEstimateResult>
     ? `\n═══ ENGINEER CLARIFICATIONS (use these to improve confidence) ═══\n${input.additional_context.trim()}\n`
     : ''
 
-  const systemPrompt = `You are an expert manufacturing cost engineer. You produce accurate, traceable cost estimates for B2B manufactured parts. You ALWAYS ground estimates in the provided KB data. You are precise, conservative, and thorough.`
+  // Build explicit "already known" list so the AI never asks for data already provided
+  const knownFields: string[] = []
+  if (part.dimensions_json && Object.values(part.dimensions_json).some(v => v != null))
+    knownFields.push(`Dimensions: ${dimText}`)
+  if (part.net_weight_g != null)
+    knownFields.push(`Net weight: ${part.net_weight_g} g`)
+  if (part.material_grade)
+    knownFields.push(`Material grade: ${part.material_grade}`)
+  if (part.manufacturing_process)
+    knownFields.push(`Manufacturing process: ${part.manufacturing_process}`)
+  if (part.surface_finish)
+    knownFields.push(`Surface finish: ${part.surface_finish}`)
+  if (part.tolerance_class)
+    knownFields.push(`Tolerance class: ${part.tolerance_class}`)
+  if (production.annual_volume)
+    knownFields.push(`Annual volume: ${production.annual_volume} pcs/year`)
+  if (production.lot_size)
+    knownFields.push(`Lot size: ${production.lot_size} pcs`)
+  if (drawing_analysis)
+    knownFields.push(`Drawing analysis: provided — treat it as authoritative for dimensions, material, and process`)
+
+  const knownDataBlock = knownFields.length > 0
+    ? `\n═══ DATA ALREADY PROVIDED — never ask clarification_questions about these ═══\n${knownFields.join('\n')}\n`
+    : ''
+
+  const systemPrompt = `You are an expert manufacturing cost engineer. You produce accurate, traceable cost estimates for B2B manufactured parts. You ALWAYS ground estimates in the provided KB data. You are precise, conservative, and thorough. If the engineer has already provided a data field, use it directly — never ask them to repeat it.`
 
   const userPrompt = `Estimate the full manufacturing cost for this part. Ground every cost line in the KB data provided.
-${cadMetadataText}${additionalContextText}
+${cadMetadataText}${additionalContextText}${knownDataBlock}
 ═══ PART DETAILS ═══
 Part Name: ${part.part_name}
 Part Number: ${part.part_number ?? 'N/A'}
@@ -374,7 +399,7 @@ ${kbEntriesText}
 1. Estimate costs for ALL relevant categories: material, manufacturing (per process step), special_direct, overheads.
 2. DO NOT apply margin — margin is applied externally at the assembly level.
 3. Every cost_line, cycle_time_step, and material_breakdown MUST have source_tier (integer 1–5).
-4. If you cannot reach confidence_score >= 70, output clarification_questions and set cost arrays to [].
+4. NEVER ask clarification_questions about data already listed in "DATA ALREADY PROVIDED" above. If confidence < 70 despite all provided data, make a best-effort estimate using source_tier 4-5 (benchmark/assumption) rather than asking for data you already have. Only ask clarification_questions for fields that are genuinely absent from the input.
 5. overall_cost_eur = sum of cost_lines[].value_eur (non-one-time items).
 6. one_time_cost_eur = sum of cost_lines[] where is_one_time=true (tooling, NRE, etc.).
 7. final_price_eur = overall_cost_eur (no margin — applied externally).

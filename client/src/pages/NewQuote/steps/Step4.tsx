@@ -54,23 +54,25 @@ function getSuggestions(question: string): string[] {
   if (q.includes('process') || q.includes('manufactur') || q.includes('production method')) {
     return ['Injection Moulding', 'Die Casting', 'Stamping / Pressing', 'CNC Machining', 'Sheet Metal Forming', 'Sand Casting', 'Extrusion', 'Additive Manufacturing']
   }
-  if (q.includes('volume') || q.includes('annual') || q.includes('quantity')) {
+  // weight/mass MUST be checked before volume — "net weight or volume" contains "volume"
+  // but should return gram suggestions, not pcs/year
+  if (q.includes('weight') || q.includes('mass')) {
+    return ['< 50 g', '50–200 g', '200 g – 1 kg', '1 – 5 kg', '5 – 20 kg', '> 20 kg']
+  }
+  if (q.includes('dimension') || q.includes('size') || q.includes('thickness') || q.includes(' l ') || q.includes(' w ') || q.includes('billet')) {
+    return ['< 50 mm', '50–100 mm', '100–300 mm', '300–500 mm', '> 500 mm']
+  }
+  if (q.includes('annual') || q.includes('quantity') || q.includes('volume') || q.includes('production volume')) {
     return ['100 pcs/year', '500 pcs/year', '1,000 pcs/year', '5,000 pcs/year', '10,000 pcs/year', '50,000+ pcs/year']
   }
   if (q.includes('surface') || q.includes('finish') || q.includes('coating')) {
     return ['Ra 0.8 μm (fine)', 'Ra 1.6 μm (standard)', 'Ra 3.2 μm (rough)', 'Zinc plated', 'Powder coated', 'Anodised', 'As machined', 'Mirror polished']
   }
-  if (q.includes('tolerance') || q.includes('precision') || q.includes('class')) {
-    return ['ISO 2768-m (medium)', 'ISO 2768-f (fine)', 'ISO 2768-c (coarse)', 'IT7', 'IT8', 'IT10', 'As per drawing']
+  if (q.includes('tolerance') || q.includes('precision') || q.includes('class') || q.includes('bore') || q.includes('grinding')) {
+    return ['ISO 2768-m (medium)', 'ISO 2768-f (fine)', 'ISO 2768-c (coarse)', 'IT6', 'IT7', 'IT8', 'As per drawing', 'No tight tolerances']
   }
   if (q.includes('country') || q.includes('supplier') || q.includes('region') || q.includes('locat')) {
     return ['Germany', 'China', 'India', 'Czech Republic', 'Romania', 'Poland', 'Mexico', 'Turkey']
-  }
-  if (q.includes('weight') || q.includes('mass')) {
-    return ['< 50 g', '50–200 g', '200 g – 1 kg', '1 – 5 kg', '5 – 20 kg', '> 20 kg']
-  }
-  if (q.includes('dimension') || q.includes('size') || q.includes('thickness')) {
-    return ['< 50 mm', '50–100 mm', '100–300 mm', '300–500 mm', '> 500 mm']
   }
   if (q.includes('heat treat') || q.includes('hardening')) {
     return ['None', 'Case hardening', 'Through hardening', 'Nitriding', 'Annealing', 'Normalising']
@@ -235,6 +237,42 @@ export default function Step4() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [retryCountdown])
 
+  // Pre-populate clarification answers from data already in the wizard context
+  const autoAnswerFromContext = (question: string): string => {
+    const q = question.toLowerCase()
+    const da = context.drawingAnalysis
+    const pp = context.productionParams
+    if ((q.includes('dimension') || q.includes(' l ') || q.includes(' w ') || q.includes('billet') || q.includes('length') || q.includes('width')) && da?.dimensions_json) {
+      const d = da.dimensions_json as any
+      const l = d.l_mm ?? d.length_mm ?? d.L
+      const w = d.w_mm ?? d.width_mm ?? d.W
+      const h = d.h_mm ?? d.height_mm ?? d.H ?? d.thickness_mm
+      return [l && `L=${l}mm`, w && `W=${w}mm`, h && `H=${h}mm`].filter(Boolean).join(' ')
+    }
+    if ((q.includes('weight') || q.includes('mass')) && da?.net_weight_g != null) {
+      return `${da.net_weight_g} g`
+    }
+    if ((q.includes('annual') || q.includes('quantity') || q.includes('volume')) && pp.annual_volume) {
+      return `${pp.annual_volume} pcs/year`
+    }
+    if ((q.includes('lot') || q.includes('batch size')) && pp.lot_size) {
+      return `${pp.lot_size} pcs`
+    }
+    if ((q.includes('material') || q.includes('grade')) && da?.material_grade) {
+      return da.material_grade
+    }
+    if ((q.includes('process') || q.includes('manufactur')) && da?.manufacturing_process) {
+      return da.manufacturing_process
+    }
+    if ((q.includes('surface') || q.includes('finish') || q.includes('coating')) && da?.surface_finish) {
+      return da.surface_finish
+    }
+    if ((q.includes('tolerance') || q.includes('precision') || q.includes('class')) && da?.tolerance_class) {
+      return da.tolerance_class
+    }
+    return ''
+  }
+
   const handleRunEstimate = async () => {
     if (!context.quotationId) {
       toast.error('No quotation ID found. Please restart the wizard.')
@@ -287,9 +325,20 @@ export default function Step4() {
 
       // Low-confidence path: server returned clarification questions and no cost lines
       if (result.clarification_questions?.length && (result.cost_lines?.length ?? 0) === 0) {
-        setClarificationAnswers({})
+        // Pre-fill any answers the wizard already knows
+        const autoAnswers: Record<number, string> = {}
+        result.clarification_questions.forEach((q: string, i: number) => {
+          const ans = autoAnswerFromContext(q)
+          if (ans) autoAnswers[i] = ans
+        })
+        setClarificationAnswers(autoAnswers)
         setShowClarification(true)
-        toast.warning('More information needed — please answer the questions below.')
+        const prefilledCount = Object.keys(autoAnswers).length
+        if (prefilledCount > 0) {
+          toast.info(`${prefilledCount} answer${prefilledCount > 1 ? 's' : ''} pre-filled from your drawing and production data — review and re-run.`)
+        } else {
+          toast.warning('More information needed — please answer the questions below.')
+        }
       } else if ((result.cost_lines?.length ?? 0) > 0) {
         context.setEstimateError(null)
         await api.quotes.update(context.quotationId, {
@@ -570,7 +619,15 @@ export default function Step4() {
                 Answer a few questions to help the AI improve its estimate.
               </p>
               <button
-                onClick={() => { setClarificationAnswers({}); setShowClarification(true) }}
+                onClick={() => {
+                  const autoAnswers: Record<number, string> = {}
+                  estimate?.clarification_questions?.forEach((q: string, i: number) => {
+                    const ans = autoAnswerFromContext(q)
+                    if (ans) autoAnswers[i] = ans
+                  })
+                  setClarificationAnswers(autoAnswers)
+                  setShowClarification(true)
+                }}
                 className="mt-3 inline-flex items-center gap-1.5 px-4 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg transition-colors"
               >
                 <MessageSquare className="w-4 h-4" />
