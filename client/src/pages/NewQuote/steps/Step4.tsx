@@ -727,6 +727,28 @@ export default function Step4() {
           estimate={estimate}
           lotSize={context.productionParams?.lot_size ?? 100}
           marginPct={16}
+          isRegenerating={isRegenerating}
+          onRegenerate={async (instructions) => {
+            if (!context.quotationId) return
+            setIsRegenerating(true)
+            const t0 = performance.now()
+            try {
+              const result = await api.ai.regenerate({ quotation_id: context.quotationId, instructions })
+              setEstimationTime((performance.now() - t0) / 1000)
+              context.setCostEstimate(result.estimate)
+              if (result.diff_summary) setDiffSummary(result.diff_summary)
+              await api.quotes.update(context.quotationId, {
+                confidence_score: result.estimate.confidence_score,
+                kb_coverage_pct:  result.estimate.kb_coverage_pct,
+                overall_cost_eur: result.estimate.overall_cost_eur,
+              })
+              toast.success('Estimate re-run with your confirmed values!')
+            } catch (err: unknown) {
+              toast.error(extractApiError(err, 'Could not regenerate — please try again.'))
+            } finally {
+              setIsRegenerating(false)
+            }
+          }}
         />
       )}
 
