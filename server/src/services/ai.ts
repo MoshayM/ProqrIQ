@@ -380,81 +380,17 @@ ${kbEntriesText}
 7. final_price_eur = overall_cost_eur (no margin — applied externally).
 8. routing_path = e.g. "CN → SG → DE".
 9. Output ONLY valid JSON. No markdown fences. No preamble.
+10. BE CONCISE: ai_reasoning max 40 words. value_engineering max 2 items. assumptions max 2 items. notes fields: null unless essential.
 
-Required JSON structure:
-{
-  "confidence_score": 85,
-  "kb_coverage_pct": 70,
-  "overall_cost_eur": 12.50,
-  "final_price_eur": 12.50,
-  "one_time_cost_eur": 500.00,
-  "routing_path": "CN → SG → DE",
-  "ai_reasoning": "Detailed explanation of key cost drivers and assumptions...",
-  "cost_lines": [
-    {
-      "category": "material",
-      "label": "Steel DC01 sheet 1.5mm",
-      "value_eur": 3.20,
-      "source_tier": 1,
-      "source_ref": "KB: Steel DC01 DE 2024 price index",
-      "is_one_time": false,
-      "notes": null,
-      "sort_order": 1
-    }
-  ],
-  "cycle_time_steps": [
-    {
-      "step_number": 1,
-      "process_name": "Blanking",
-      "machine_model": "Trumpf TruPunch 5000",
-      "cycle_time_sec": 12.5,
-      "setup_time_min": 30,
-      "labour_cost_eur": 0.40,
-      "machine_cost_eur": 0.80,
-      "notes": null,
-      "source_tier": 2
-    }
-  ],
-  "material_breakdowns": [
-    {
-      "material_name": "Steel DC01",
-      "material_grade": "DC01",
-      "quantity_kg": 0.180,
-      "price_per_kg_eur": 0.95,
-      "scrap_pct": 5,
-      "total_cost_eur": 3.20,
-      "source_tier": 1,
-      "source_ref": "KB: Steel DC01 DE 2024",
-      "notes": null
-    }
-  ],
-  "assumptions": [
-    {
-      "field_name": "machine_rate_stamping",
-      "assumed_value": "65 EUR/hr",
-      "impact_eur": 0.5,
-      "notes": "Based on regional rate table for CN Tier-2 city"
-    }
-  ],
-  "value_engineering": [
-    {
-      "suggestion": "Combine blanking and forming in progressive die",
-      "saving_eur": 1.20,
-      "saving_pct": 9.6,
-      "effort": "medium",
-      "category": "process",
-      "notes": "Requires tooling investment of ~8000 EUR"
-    }
-  ],
-  "clarification_questions": []
-}`
+Required JSON structure (compact — keep all string values short):
+{"confidence_score":85,"kb_coverage_pct":70,"overall_cost_eur":12.50,"final_price_eur":12.50,"one_time_cost_eur":500.00,"routing_path":"DE","ai_reasoning":"Key cost drivers: material DC01 at KB rate, 2-step stamping at regional rate.","cost_lines":[{"category":"material","label":"Steel DC01","value_eur":3.20,"source_tier":1,"source_ref":"KB","is_one_time":false,"notes":null,"sort_order":1}],"cycle_time_steps":[{"step_number":1,"process_name":"Blanking","machine_model":null,"cycle_time_sec":12.5,"setup_time_min":30,"labour_cost_eur":0.40,"machine_cost_eur":0.80,"notes":null,"source_tier":2}],"material_breakdowns":[{"material_name":"Steel DC01","material_grade":"DC01","quantity_kg":0.180,"price_per_kg_eur":0.95,"scrap_pct":5,"total_cost_eur":3.20,"source_tier":1,"source_ref":"KB","notes":null}],"assumptions":[{"field_name":"machine_rate","assumed_value":"65 EUR/hr","impact_eur":0.5,"notes":null}],"value_engineering":[{"suggestion":"Progressive die","saving_eur":1.20,"saving_pct":9.6,"effort":"medium","category":"process","notes":null}],"clarification_questions":[]}`
 
   // ── Step 4: Call AI via router ───────────────────────────────────────────────
   const rawText = await completeWithRouter({
     task:    input.is_bulk ? 'bulk_costing' : 'costing',
     userId:  input.user_id ?? 'system',
     quoteId: quotation_id,
-    request: { systemPrompt, userPrompt, maxTokens: 2560, temperature: 0 },
+    request: { systemPrompt, userPrompt, maxTokens: 2048, temperature: 0 },
   })
 
   // ── Step 5: Parse + validate JSON ───────────────────────────────────────────
