@@ -424,7 +424,11 @@ export default function CostBreakdownDetail({
       )}
 
       {/* ── WEIGHT BASIS ── */}
-      <WeightBasisPanel weightCalc={estimate.weight_calc} />
+      <WeightBasisPanel
+        weightCalc={estimate.weight_calc}
+        drawingAnalysis={drawingAnalysis}
+        materialBreakdowns={matBreaks}
+      />
 
       {/* ── MANUFACTURING ── */}
       {hasMfg && (
