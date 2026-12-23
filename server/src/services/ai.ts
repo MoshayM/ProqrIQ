@@ -141,20 +141,21 @@ const TEXT_3D_EXTS = new Set(['step', 'stp', 'iges', 'igs', 'dxf'])
 // filePath may be a local path (dev) or a Vercel Blob URL (prod).
 
 export async function analyseDrawing(
-  filePath: string,
+  filePathOrBuffer: string | Buffer,
   fileType: string,
   fileName: string,
   userId = 'system',
 ): Promise<DrawingAnalysisResult> {
-  // Fetch buffer from URL or local filesystem
+  // Accept a pre-loaded buffer (when blob storage is unavailable), a URL, or a local path
   let fileBuffer: Buffer
-  if (filePath.startsWith('http://') || filePath.startsWith('https://')) {
-    const res = await fetch(filePath)
+  if (Buffer.isBuffer(filePathOrBuffer)) {
+    fileBuffer = filePathOrBuffer
+  } else if (filePathOrBuffer.startsWith('http://') || filePathOrBuffer.startsWith('https://')) {
+    const res = await fetch(filePathOrBuffer)
     if (!res.ok) throw new Error(`Failed to fetch drawing from blob: ${res.status}`)
     fileBuffer = Buffer.from(await res.arrayBuffer())
   } else {
-    const absPath = path.resolve(filePath)
-    fileBuffer = fs.readFileSync(absPath)
+    fileBuffer = fs.readFileSync(path.resolve(filePathOrBuffer))
   }
 
   const ext = path.extname(fileName).replace('.', '').toLowerCase() || fileType.toLowerCase()

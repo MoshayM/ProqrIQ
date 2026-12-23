@@ -103,12 +103,20 @@ router.post('/analyse-drawing', drawingUpload, async (req: Request, res: Respons
       return res.status(400).json({ success: false, error: 'No file uploaded', error_code: 'FILE_MISSING' })
     }
 
-    // Persist the file (Vercel Blob in prod, local disk in dev)
-    const drawingPath = await saveUploadedFile(file, 'drawings')
-    const ext         = path.extname(file.originalname).replace('.', '').toLowerCase()
+    // Try to persist the file; if blob storage is not configured fall back to
+    // passing the in-memory buffer directly to analyseDrawing (no disk I/O needed).
+    let drawingPath: string | null = null
+    try {
+      drawingPath = await saveUploadedFile(file, 'drawings')
+    } catch (uploadErr) {
+      console.warn('File storage unavailable — analysing from buffer:', (uploadErr as Error).message)
+    }
 
-    const result = await analyseDrawing(drawingPath, ext, file.originalname, userId)
-    return res.json({ success: true, data: { ...result, drawing_path: drawingPath } })
+    const ext    = path.extname(file.originalname).replace('.', '').toLowerCase()
+    const source = drawingPath ?? file.buffer   // Buffer when blob not configured
+
+    const result = await analyseDrawing(source, ext, file.originalname, userId)
+    return res.json({ success: true, data: { ...result, drawing_path: drawingPath ?? '' } })
   } catch (err) {
     console.error('Analyse drawing error:', err)
     const { httpStatus, message, code } = classifyAIError(err)
