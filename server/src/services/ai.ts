@@ -280,7 +280,7 @@ export async function costOnePart(input: CostInput): Promise<CostEstimateResult>
     .filter(Boolean)
     .join(' ')
 
-  const kbChunksResult = await searchKB(kbQuery, part.commodity_type ?? 'other', 12)
+  const kbChunksResult = await searchKB(kbQuery, part.commodity_type ?? 'other', 5)
 
   // ── Step 2: KB entries (structured price / rate data) ────────────────────────
   const kbEntriesResult = await getMatchingKBEntries(
@@ -454,7 +454,7 @@ Required JSON structure:
     task:    input.is_bulk ? 'bulk_costing' : 'costing',
     userId:  input.user_id ?? 'system',
     quoteId: quotation_id,
-    request: { systemPrompt, userPrompt, maxTokens: 4096, temperature: 0 },
+    request: { systemPrompt, userPrompt, maxTokens: 2048, temperature: 0 },
   })
 
   // ── Step 5: Parse + validate JSON ───────────────────────────────────────────
