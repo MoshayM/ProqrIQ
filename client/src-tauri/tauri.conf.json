@@ -45,13 +45,13 @@
       "digestAlgorithm": "sha256",
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false,
+        "languages": ["English"],
+        "startMenuFolder": "ProqrIQ"
       }
-    },
-    "nsis": {
-      "installMode": "perUser",
-      "displayLanguageSelector": false,
-      "languages": ["English"],
-      "startMenuFolder": "ProqrIQ"
     }
   }
 }
