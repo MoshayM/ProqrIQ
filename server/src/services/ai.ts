@@ -399,10 +399,12 @@ ${kbEntriesText}
 1. Estimate costs for ALL relevant categories: material, manufacturing (per process step), special_direct, overheads.
 2. DO NOT apply margin — margin is applied externally at the assembly level.
 3. Every cost_line, cycle_time_step, and material_breakdown MUST have source_tier (integer 1–5).
-4. LOW CONFIDENCE RULES — two paths only:
-   PATH A (data IS sufficient): confidence < 70 but all key fields are provided → output a full best-effort estimate with cost_lines filled, overall_cost_eur = sum of non-one-time cost_lines (a valid number), final_price_eur = overall_cost_eur, clarification_questions=[].
-   PATH B (data IS missing): confidence < 70 AND critical fields are genuinely absent → set cost_lines=[], overall_cost_eur=0, final_price_eur=0, clarification_questions=[... max 3 questions for truly missing fields].
-   NEVER ask clarification_questions about data already listed in "DATA ALREADY PROVIDED" above.
+4. CONFIDENCE RULES:
+   - confidence_score reflects DATA COMPLETENESS + ENGINEERING CERTAINTY, NOT kb_coverage_pct.
+   - If material, process, and either dimensions or net_weight are known → you have enough to estimate → set confidence ≥ 70 using source_tier 4-5 (industry benchmark / engineering assumption) for anything not in KB. A well-specified part can reach 70–80 purely from engineering judgment.
+   - Only set confidence < 70 if CRITICAL data is genuinely absent (e.g., material completely unknown, process completely unknown, part geometry entirely missing).
+   - If confidence ≥ 70: output FULL ESTIMATE — cost_lines filled, overall_cost_eur = sum of non-one-time cost_lines, final_price_eur = overall_cost_eur, clarification_questions=[].
+   - If confidence < 70 (truly missing data): cost_lines=[], overall_cost_eur=0, final_price_eur=0, clarification_questions=[max 3 questions for genuinely missing fields]. NEVER ask about fields already in "DATA ALREADY PROVIDED".
    ALWAYS output overall_cost_eur and final_price_eur as plain numbers (never null, never omit).
 5. overall_cost_eur = sum of cost_lines[].value_eur (non-one-time items).
 6. one_time_cost_eur = sum of cost_lines[] where is_one_time=true (tooling, NRE, etc.).
