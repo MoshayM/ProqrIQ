@@ -418,7 +418,7 @@ export default function Dashboard() {
                 <p className="text-xs text-[#6366f1]">{lastInProgress.part?.name ?? '—'} — <span className="capitalize">{lastInProgress.status.replace('_', ' ')}</span></p>
               </div>
             </div>
-            <Button size="sm" variant="ghost" className="text-[#6366f1] hover:bg-[#6366f1]/10 gap-1.5" onClick={() => navigate(`/quotes/${lastInProgress.id}`)}>
+            <Button size="sm" variant="ghost" className="text-[#6366f1] hover:bg-[#6366f1]/10 gap-1.5" onClick={() => navigate(`/quotes/new?resume=${lastInProgress.id}`)}>
               Resume <ArrowRight className="w-3.5 h-3.5" />
             </Button>
           </div>

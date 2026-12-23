@@ -1,8 +1,8 @@
-import React from 'react'
-import { useNavigate } from 'react-router-dom'
+import React, { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Check, ChevronLeft } from 'lucide-react'
-import { useQuoteContext, QuoteProvider } from '../../contexts/QuoteContext'
+import { Check, ChevronLeft, Loader2 } from 'lucide-react'
+import { useQuoteContext, QuoteProvider, type WizardStep } from '../../contexts/QuoteContext'
 import { Button } from '../../components/ui/button'
 import { Logo } from '../../components/ui/logo'
 import Step1 from './steps/Step1'
@@ -13,6 +13,7 @@ import Step5 from './steps/Step5'
 import Step6 from './steps/Step6'
 import { cn } from '../../lib/utils'
 import { usePageTitle } from '../../hooks/usePageTitle'
+import { api } from '../../lib/api'
 
 const STEPS = [
   { number: 1, label: 'Drawing' },
@@ -25,8 +26,120 @@ const STEPS = [
 
 function NewQuoteInner() {
   usePageTitle('New Quote')
-  const { currentStep, setStep } = useQuoteContext()
+  const context = useQuoteContext()
+  const { currentStep, setStep } = context
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const resumeId = searchParams.get('resume')
+  const [resumeLoading, setResumeLoading] = useState(!!resumeId)
+
+  useEffect(() => {
+    if (!resumeId) return
+    setResumeLoading(true)
+    ;(async () => {
+      try {
+        const quote: any = await api.quotes.get(resumeId)
+        context.setQuotationId(quote.id)
+
+        // Restore production params
+        if (quote.supplier_country) {
+          context.setProductionParams({
+            supplier_country:        quote.supplier_country,
+            supplier_currency:       quote.supplier_currency ?? 'EUR',
+            annual_volume:           quote.annual_volume ?? 1000,
+            lot_size:                quote.lot_size ?? 100,
+            lots_per_year:           quote.lots_per_year ?? 10,
+            shifts_per_day:          quote.shifts_per_day ?? 1,
+            annual_production_hours: quote.annual_production_hours ?? 1760,
+            procurement_type:        quote.procurement_type ?? 'in_house',
+            current_cart_price:      quote.current_cart_price ?? null,
+            target_cart_price:       quote.target_cart_price ?? null,
+          })
+        }
+
+        // Restore drawing analysis from the linked part
+        if (quote.part_id) {
+          context.setPartId(quote.part_id)
+          try {
+            const part: any = await api.parts.get(quote.part_id)
+            if (part?.ai_inference_json) {
+              context.setDrawingAnalysis(part.ai_inference_json)
+            } else if (part) {
+              // Reconstruct minimal DrawingAnalysisResult from part fields
+              context.setDrawingAnalysis({
+                part_name:             part.part_name,
+                part_number:           part.part_number ?? null,
+                commodity_type:        part.commodity_type,
+                material_grade:        part.material_grade ?? null,
+                manufacturing_process: part.manufacturing_process ?? null,
+                surface_finish:        part.surface_finish ?? null,
+                tolerance_class:       part.tolerance_class ?? null,
+                dimensions_json:       part.dimensions_json ?? null,
+                net_weight_g:          part.net_weight_g ?? null,
+                feasibility:           'feasible',
+                feasibility_notes:     null,
+                inferred_process_steps:[],
+                confidence_score:      quote.confidence_score ?? 80,
+                raw_analysis:          {},
+              })
+            }
+          } catch { /* part fetch failed — continue without drawing analysis */ }
+        }
+
+        // Restore cost estimate if the quote was already estimated
+        if (quote.cost_lines?.length > 0) {
+          context.setCostEstimate({
+            confidence_score:    quote.confidence_score ?? 0,
+            kb_coverage_pct:     quote.kb_coverage_pct ?? 0,
+            overall_cost_eur:    quote.overall_cost_eur ?? 0,
+            final_price_eur:     quote.final_price_eur ?? 0,
+            one_time_cost_eur:   quote.one_time_cost_eur ?? 0,
+            routing_path:        quote.routing_path ?? '',
+            ai_reasoning:        quote.ai_reasoning_json ?? '',
+            clarification_questions: null,
+            cost_lines: (quote.cost_lines as any[]).map((l: any) => ({
+              category:    l.category,
+              label:       l.sub_item,
+              value_eur:   l.cost_eur ?? 0,
+              source_tier: l.source_tier,
+              source_ref:  l.source_label ?? null,
+              is_one_time: false,
+              notes:       l.assumption_note ?? null,
+              sort_order:  l.display_order ?? 0,
+            })),
+            cycle_time_steps:    quote.cycle_time_steps   ?? [],
+            material_breakdowns: quote.material_breakdowns ?? [],
+            assumptions:         quote.assumptions         ?? [],
+            value_engineering:   quote.value_engineering   ?? [],
+          })
+        }
+
+        // Determine which step to resume at
+        let step: WizardStep = 1
+        if (quote.cost_lines?.length > 0)   step = 5
+        else if (quote.supplier_country)    step = 4
+        else if (quote.part_id)             step = 3
+        setStep(step)
+      } catch {
+        // If restore fails, just start fresh at step 1
+      } finally {
+        setResumeLoading(false)
+      }
+    })()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resumeId])
+
+  if (resumeLoading) {
+    return (
+      <div className="min-h-screen bg-surface-2 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <Loader2 className="w-10 h-10 animate-spin text-[#e85c1a]" />
+          <p className="text-base font-semibold text-[#1e2d4e]">Restoring your draft…</p>
+          <p className="text-sm text-[#9aa3b2]">Loading saved progress</p>
+        </div>
+      </div>
+    )
+  }
 
   const renderStep = () => {
     switch (currentStep) {
