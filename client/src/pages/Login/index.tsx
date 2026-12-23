@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -100,7 +100,11 @@ function useInstallBanner() {
 export default function Login() {
   const { loginWithToken, isAuthenticated } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const installBanner = useInstallBanner()
+
+  // Where to send the user after login — restore the page they were trying to reach
+  const from = (location.state as any)?.from || '/dashboard'
 
   const [submitError,   setSubmitError]   = useState<string | null>(null)
   const [showPassword,  setShowPassword]  = useState(false)
@@ -113,8 +117,8 @@ export default function Login() {
   const [setupLoading, setSetupLoading] = useState(false)
 
   React.useEffect(() => {
-    if (isAuthenticated && !showSetup) navigate('/dashboard', { replace: true })
-  }, [isAuthenticated, navigate, showSetup])
+    if (isAuthenticated && !showSetup) navigate(from, { replace: true })
+  }, [isAuthenticated, navigate, showSetup, from])
 
   const {
     register,
@@ -150,7 +154,7 @@ export default function Login() {
       }
 
       loginWithToken(token, user)
-      navigate('/dashboard', { replace: true })
+      navigate(from, { replace: true })
     } catch (err: unknown) {
       const e = err as { response?: { data?: { error?: string } }; message?: string }
       const message = e?.response?.data?.error ?? e?.message ?? 'Login failed. Please check your credentials.'
@@ -168,7 +172,7 @@ export default function Login() {
       const assertion = await startAuthentication(options)
       const { token, user } = await api.passkey.authVerify({ response: assertion, challengeId })
       loginWithToken(token, user)
-      navigate('/dashboard', { replace: true })
+      navigate(from, { replace: true })
     } catch (err: unknown) {
       const e = err as { name?: string; response?: { data?: { error?: string } } }
       if (e?.name === 'NotAllowedError') toast.error('Passkey sign-in was cancelled')
@@ -191,7 +195,7 @@ export default function Login() {
 
   function finishLogin() {
     if (pendingToken && pendingUser) loginWithToken(pendingToken, pendingUser)
-    navigate('/dashboard', { replace: true })
+    navigate(from, { replace: true })
   }
 
   return (

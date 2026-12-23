@@ -1,5 +1,5 @@
 import React from 'react'
-import { Routes, Route, Navigate, Link } from 'react-router-dom'
+import { Routes, Route, Navigate, Link, useLocation } from 'react-router-dom'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
 import { PlanProvider } from './contexts/PlanContext'
 import { ErrorBoundary } from './components/ErrorBoundary'
@@ -62,8 +62,12 @@ function LoadingScreen() {
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading } = useAuth()
+  const location = useLocation()
   if (isLoading) return <LoadingScreen />
-  if (!isAuthenticated) return <Navigate to="/login" replace />
+  if (!isAuthenticated) {
+    const from = location.pathname + location.search
+    return <Navigate to="/login" state={{ from }} replace />
+  }
   return <>{children}</>
 }
 
