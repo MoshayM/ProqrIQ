@@ -42,18 +42,16 @@
     "shortDescription": "AI-powered cost engineering",
     "longDescription": "ProqrIQ — AI-powered cost engineering and quotation platform for Pepperl+Fuchs engineers.",
     "windows": {
-      "certificateThumbprint": null,
       "digestAlgorithm": "sha256",
-      "timestampUrl": "",
       "webviewInstallMode": {
         "type": "downloadBootstrapper"
-      },
-      "nsis": {
-        "installMode": "perUser",
-        "displayLanguageSelector": false,
-        "languages": ["English"],
-        "startMenuFolder": "ProqrIQ"
       }
+    },
+    "nsis": {
+      "installMode": "perUser",
+      "displayLanguageSelector": false,
+      "languages": ["English"],
+      "startMenuFolder": "ProqrIQ"
     }
   }
 }
