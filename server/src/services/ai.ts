@@ -454,7 +454,7 @@ Required JSON structure:
     task:    input.is_bulk ? 'bulk_costing' : 'costing',
     userId:  input.user_id ?? 'system',
     quoteId: quotation_id,
-    request: { systemPrompt, userPrompt, maxTokens: 2048, temperature: 0 },
+    request: { systemPrompt, userPrompt, maxTokens: 2560, temperature: 0 },
   })
 
   // ── Step 5: Parse + validate JSON ───────────────────────────────────────────
