@@ -5,6 +5,7 @@ const client = axios.create({
     ? `${(import.meta as any).env.VITE_API_URL}/api`
     : '/api',
   withCredentials: true, // send httpOnly auth cookie on every request
+  timeout: 180000, // 3-minute global timeout — AI calls can take 60-120s
 })
 
 // Attach bearer token
@@ -19,6 +20,11 @@ client.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401 && !error.config?.url?.startsWith('/auth/')) {
+      // Preserve current URL so Login can restore it after re-auth
+      const current = window.location.pathname + window.location.search
+      if (current !== '/' && current !== '/login') {
+        sessionStorage.setItem('aq_post_login_redirect', current)
+      }
       localStorage.removeItem('aq_token')
       window.location.href = '/login'
     }

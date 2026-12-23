@@ -103,8 +103,15 @@ export default function Login() {
   const location = useLocation()
   const installBanner = useInstallBanner()
 
-  // Where to send the user after login — restore the page they were trying to reach
-  const from = (location.state as any)?.from || '/dashboard'
+  // Where to send the user after login — restore the page they were trying to reach.
+  // location.state.from: set by RequireAuth (React Router redirect)
+  // sessionStorage: set by axios 401 interceptor (hard navigation fallback)
+  const from = React.useMemo(() => {
+    const stateFrom = (location.state as any)?.from
+    if (stateFrom) return stateFrom
+    const stored = sessionStorage.getItem('aq_post_login_redirect')
+    return stored || '/dashboard'
+  }, [location.state])
 
   const [submitError,   setSubmitError]   = useState<string | null>(null)
   const [showPassword,  setShowPassword]  = useState(false)
@@ -153,6 +160,7 @@ export default function Login() {
         } catch { /* passkey check failed — proceed normally */ }
       }
 
+      sessionStorage.removeItem('aq_post_login_redirect')
       loginWithToken(token, user)
       navigate(from, { replace: true })
     } catch (err: unknown) {
@@ -171,6 +179,7 @@ export default function Login() {
       const { options, challengeId } = await api.passkey.authOptions(email)
       const assertion = await startAuthentication(options)
       const { token, user } = await api.passkey.authVerify({ response: assertion, challengeId })
+      sessionStorage.removeItem('aq_post_login_redirect')
       loginWithToken(token, user)
       navigate(from, { replace: true })
     } catch (err: unknown) {
@@ -194,6 +203,7 @@ export default function Login() {
   }
 
   function finishLogin() {
+    sessionStorage.removeItem('aq_post_login_redirect')
     if (pendingToken && pendingUser) loginWithToken(pendingToken, pendingUser)
     navigate(from, { replace: true })
   }

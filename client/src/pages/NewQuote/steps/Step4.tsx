@@ -195,6 +195,7 @@ export default function Step4() {
 
   const [isRunning,              setIsRunning]              = useState(false)
   const [progressIndex,          setProgressIndex]          = useState(0)
+  const [elapsedSecs,            setElapsedSecs]            = useState(0)
   const [showRegenerateModal,    setShowRegenerateModal]    = useState(false)
   const [regenerateInstructions, setRegenerateInstructions] = useState('')
   const [isRegenerating,         setIsRegenerating]         = useState(false)
@@ -206,11 +207,14 @@ export default function Step4() {
   const estimationStartRef = useRef<number | null>(null)
 
   useEffect(() => {
-    if (!isRunning) return
+    if (!isRunning) { setElapsedSecs(0); return }
     const interval = setInterval(() => {
       setProgressIndex(prev => (prev + 1) % PROGRESS_MESSAGES.length)
     }, 1500)
-    return () => clearInterval(interval)
+    const ticker = setInterval(() => {
+      setElapsedSecs(prev => prev + 1)
+    }, 1000)
+    return () => { clearInterval(interval); clearInterval(ticker) }
   }, [isRunning])
 
   const handleRunEstimate = async () => {
@@ -344,6 +348,8 @@ export default function Step4() {
 
   // ── Loading spinner ───────────────────────────────────────────────────────
   if (isRunning) {
+    const isSlow = elapsedSecs >= 45
+    const isVeryLong = elapsedSecs >= 120
     return (
       <div className="flex flex-col items-center justify-center min-h-[420px] space-y-8 py-12">
         <div className="relative w-24 h-24">
@@ -356,6 +362,7 @@ export default function Step4() {
         <div className="text-center max-w-xs">
           <p className="text-xl font-bold text-[#1e2d4e]">AI Engine Running</p>
           <p className="text-[#9aa3b2] mt-2 text-sm min-h-[20px] transition-all duration-500">{PROGRESS_MESSAGES[progressIndex]}</p>
+          <p className="text-xs text-[#9aa3b2] mt-1">{elapsedSecs}s elapsed</p>
         </div>
         <div className="flex flex-wrap justify-center gap-2 max-w-sm">
           {PROGRESS_MESSAGES.map((msg, i) => (
@@ -366,6 +373,32 @@ export default function Step4() {
             }`}>{msg}</span>
           ))}
         </div>
+        {isSlow && (
+          <div className={`max-w-sm w-full rounded-xl p-4 border text-center space-y-2 ${
+            isVeryLong
+              ? 'bg-red-50 border-red-200'
+              : 'bg-amber-50 border-amber-200'
+          }`}>
+            <p className={`text-sm font-semibold ${isVeryLong ? 'text-red-800' : 'text-amber-800'}`}>
+              {isVeryLong
+                ? 'Taking unusually long — consider cancelling'
+                : 'Still calculating… complex parts can take up to 2 minutes'}
+            </p>
+            <p className={`text-xs ${isVeryLong ? 'text-red-600' : 'text-amber-600'}`}>
+              {isVeryLong
+                ? 'The AI server may be under load. Cancel and retry in a moment.'
+                : 'The AI is searching the knowledge base and building your cost breakdown.'}
+            </p>
+            {isVeryLong && (
+              <button
+                onClick={() => setIsRunning(false)}
+                className="mt-1 px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-semibold rounded-lg transition-colors"
+              >
+                Cancel & Retry Later
+              </button>
+            )}
+          </div>
+        )}
       </div>
     )
   }
