@@ -44,6 +44,8 @@ interface QuoteContextValue {
   costEstimate: CostEstimateResult | null
   isLoading: boolean
   error: string | null
+  estimateError: string | null
+  estimateErrorCode: string | null
 
   // Actions
   setStep: (step: WizardStep) => void
@@ -55,6 +57,7 @@ interface QuoteContextValue {
   setCostEstimate: (result: CostEstimateResult | null) => void
   setLoading: (loading: boolean) => void
   setError: (error: string | null) => void
+  setEstimateError: (msg: string | null, code?: string | null) => void
   resetWizard: () => void
 }
 
@@ -72,6 +75,8 @@ const defaultState = {
   costEstimate: null,
   isLoading: false,
   error: null,
+  estimateError: null,
+  estimateErrorCode: null,
 }
 
 // ─── Context ─────────────────────────────────────────────────────────────────
@@ -93,6 +98,8 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
     useState<CostEstimateResult | null>(null)
   const [isLoading, setIsLoadingState] = useState(false)
   const [error, setErrorState] = useState<string | null>(null)
+  const [estimateError, setEstimateErrorMsg] = useState<string | null>(null)
+  const [estimateErrorCode, setEstimateErrorCode] = useState<string | null>(null)
 
   const setStep = useCallback((step: WizardStep) => setCurrentStep(step), [])
   const setQuotationId = useCallback((id: string | null) => setQuotationIdState(id), [])
@@ -113,6 +120,10 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
   )
   const setLoading = useCallback((loading: boolean) => setIsLoadingState(loading), [])
   const setError = useCallback((err: string | null) => setErrorState(err), [])
+  const setEstimateError = useCallback((msg: string | null, code: string | null = null) => {
+    setEstimateErrorMsg(msg)
+    setEstimateErrorCode(code)
+  }, [])
 
   const resetWizard = useCallback(() => {
     setCurrentStep(defaultState.currentStep)
@@ -124,6 +135,8 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
     setCostEstimateState(defaultState.costEstimate)
     setIsLoadingState(defaultState.isLoading)
     setErrorState(defaultState.error)
+    setEstimateErrorMsg(defaultState.estimateError)
+    setEstimateErrorCode(defaultState.estimateErrorCode)
   }, [])
 
   return (
@@ -138,6 +151,8 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
         costEstimate,
         isLoading,
         error,
+        estimateError,
+        estimateErrorCode,
         setStep,
         setQuotationId,
         setPartId,
@@ -147,6 +162,7 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
         setCostEstimate,
         setLoading,
         setError,
+        setEstimateError,
         resetWizard,
       }}
     >

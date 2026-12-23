@@ -16,7 +16,8 @@ export class AnthropicProvider implements AIProvider {
   private getClient(): Anthropic {
     const key = getStoredKey('anthropic') ?? process.env.ANTHROPIC_API_KEY ?? ''
     if (!this.client || this.clientKey !== key) {
-      this.client    = new Anthropic({ apiKey: key })
+      // 90s per attempt — leaves room for 2 retries within the 300s Vercel function limit
+      this.client    = new Anthropic({ apiKey: key, timeout: 90_000 })
       this.clientKey = key
     }
     return this.client

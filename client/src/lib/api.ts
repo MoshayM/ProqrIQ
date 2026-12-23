@@ -41,6 +41,12 @@ export function extractApiError(err: unknown, fallback = 'Something went wrong. 
   return axiosErr?.response?.data?.error ?? axiosErr?.message ?? fallback
 }
 
+/** Extract error_code field from an Axios/API error response (e.g. AI_BUSY, RATE_LIMIT_EXCEEDED). */
+export function extractApiErrorCode(err: unknown): string | null {
+  const axiosErr = err as { response?: { data?: { error_code?: string } } }
+  return axiosErr?.response?.data?.error_code ?? null
+}
+
 // Helper: unwrap paginated list envelope { success, data: { data: T[], total } } → T[]
 const pl = <T = any>(res: { data: { data: { data: T[] } } }): T[] => res.data.data.data
 

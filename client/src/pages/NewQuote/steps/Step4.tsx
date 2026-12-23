@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { Zap, RefreshCw, ChevronDown, ChevronUp, AlertTriangle, Loader2, X, Timer, CheckCircle2, MessageSquare } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { api, extractApiError } from '../../../lib/api';
+import { api, extractApiError, extractApiErrorCode } from '../../../lib/api';
 import { useQuoteContext } from '../../../contexts/QuoteContext';
 import { Button } from '../../../components/ui/button';
 import { Card, CardContent } from '../../../components/ui/card';
@@ -193,10 +193,13 @@ export default function Step4() {
   const context  = useQuoteContext()
   const estimate = context.costEstimate
 
+  const estimateError     = context.estimateError
+  const estimateErrorCode = context.estimateErrorCode
+
   const [isRunning,              setIsRunning]              = useState(false)
   const [progressIndex,          setProgressIndex]          = useState(0)
   const [elapsedSecs,            setElapsedSecs]            = useState(0)
-  const [estimateError,          setEstimateError]          = useState<string | null>(null)
+  const [retryCountdown,         setRetryCountdown]         = useState<number | null>(null)
   const [showRegenerateModal,    setShowRegenerateModal]    = useState(false)
   const [regenerateInstructions, setRegenerateInstructions] = useState('')
   const [isRegenerating,         setIsRegenerating]         = useState(false)
@@ -206,6 +209,7 @@ export default function Step4() {
   const [showClarification,      setShowClarification]      = useState(false)
   const [clarificationAnswers,   setClarificationAnswers]   = useState<Record<number, string>>({})
   const estimationStartRef = useRef<number | null>(null)
+  const retryTimerRef      = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
     if (!isRunning) { setElapsedSecs(0); return }
@@ -218,13 +222,28 @@ export default function Step4() {
     return () => { clearInterval(interval); clearInterval(ticker) }
   }, [isRunning])
 
+  // Auto-retry countdown for transient AI errors
+  useEffect(() => {
+    if (retryCountdown === null) return
+    if (retryCountdown <= 0) {
+      setRetryCountdown(null)
+      handleRunEstimate()
+      return
+    }
+    const t = setTimeout(() => setRetryCountdown(prev => (prev ?? 1) - 1), 1000)
+    return () => clearTimeout(t)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retryCountdown])
+
   const handleRunEstimate = async () => {
     if (!context.quotationId) {
       toast.error('No quotation ID found. Please restart the wizard.')
       return
     }
     setIsRunning(true)
-    setEstimateError(null)
+    context.setEstimateError(null)
+    if (retryTimerRef.current) clearInterval(retryTimerRef.current)
+    setRetryCountdown(null)
     setProgressIndex(0)
     estimationStartRef.current = performance.now()
     try {
@@ -272,6 +291,7 @@ export default function Step4() {
         setShowClarification(true)
         toast.warning('More information needed — please answer the questions below.')
       } else if ((result.cost_lines?.length ?? 0) > 0) {
+        context.setEstimateError(null)
         await api.quotes.update(context.quotationId, {
           confidence_score: result.confidence_score,
           kb_coverage_pct:  result.kb_coverage_pct,
@@ -279,13 +299,24 @@ export default function Step4() {
         })
         toast.success('AI estimate complete!')
       } else {
-        // No cost lines and no clarification questions — confidence too low
-        setEstimateError('The AI could not produce a confident estimate. Try adding more detail in Step 3 (material, process, volume) and retry.')
+        context.setEstimateError(
+          'The AI could not produce a confident estimate. Try adding more detail in Step 3 (material, process, volume) and retry.',
+          'AI_LOW_CONFIDENCE',
+        )
       }
     } catch (err: unknown) {
-      const msg = extractApiError(err, 'AI is busy — please try again in a moment.')
-      setEstimateError(msg)
-      toast.error(msg)
+      const msg  = extractApiError(err, 'AI is busy — please try again in a moment.')
+      const code = extractApiErrorCode(err)
+      context.setEstimateError(msg, code)
+
+      // For transient errors auto-retry once after 15s
+      const isTransient = code === 'AI_BUSY' || code === 'AI_FAILED' || code === 'AI_ALL_PROVIDERS_FAILED'
+      if (isTransient) {
+        toast.error('AI servers are overloaded — retrying automatically in 15s…', { duration: 14000 })
+        setRetryCountdown(15)
+      } else {
+        toast.error(msg, { duration: 8000 })
+      }
     } finally {
       setIsRunning(false)
     }
@@ -420,12 +451,41 @@ export default function Step4() {
         </div>
 
         {estimateError && (
-          <div className="bg-red-50 border border-red-200 rounded-xl p-4">
+          <div className={`border rounded-xl p-4 ${
+            estimateErrorCode === 'AI_RATE_LIMITED'
+              ? 'bg-amber-50 border-amber-200'
+              : 'bg-red-50 border-red-200'
+          }`}>
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-red-600 flex-shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold text-red-800 text-sm">Estimate failed</p>
-                <p className="text-red-700 text-sm mt-0.5">{estimateError}</p>
+              <AlertTriangle className={`w-5 h-5 flex-shrink-0 mt-0.5 ${
+                estimateErrorCode === 'AI_RATE_LIMITED' ? 'text-amber-600' : 'text-red-600'
+              }`} />
+              <div className="flex-1">
+                <p className={`font-semibold text-sm ${
+                  estimateErrorCode === 'AI_RATE_LIMITED' ? 'text-amber-800' : 'text-red-800'
+                }`}>
+                  {estimateErrorCode === 'AI_RATE_LIMITED'
+                    ? 'Rate limit reached'
+                    : estimateErrorCode === 'AI_BUDGET_EXCEEDED'
+                    ? 'AI budget exhausted'
+                    : estimateErrorCode === 'AI_NOT_CONFIGURED'
+                    ? 'AI not configured'
+                    : 'Estimate failed'}
+                </p>
+                <p className={`text-sm mt-0.5 ${
+                  estimateErrorCode === 'AI_RATE_LIMITED' ? 'text-amber-700' : 'text-red-700'
+                }`}>{estimateError}</p>
+                {retryCountdown !== null && (
+                  <p className="text-xs text-gray-500 mt-1">
+                    Auto-retrying in <span className="font-semibold tabular-nums">{retryCountdown}s</span>…
+                    <button
+                      onClick={() => { setRetryCountdown(null); context.setEstimateError(null) }}
+                      className="ml-2 underline text-gray-500 hover:text-gray-700"
+                    >
+                      Cancel
+                    </button>
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -436,10 +496,19 @@ export default function Step4() {
             <Zap className="w-10 h-10 text-[#e85c1a]" />
           </div>
           <div className="text-center">
-            <p className="text-lg font-semibold text-gray-800">{estimateError ? 'Retry Estimate' : 'Ready to Estimate'}</p>
+            <p className="text-lg font-semibold text-gray-800">
+              {estimateError ? 'Retry Estimate' : 'Ready to Estimate'}
+            </p>
             <p className="text-gray-500 text-sm mt-1">The AI will analyse your part and production parameters</p>
+            {retryCountdown !== null && (
+              <p className="text-xs text-[#e85c1a] mt-1 font-medium">Retrying in {retryCountdown}s…</p>
+            )}
           </div>
-          <Button onClick={handleRunEstimate} className="bg-[#e85c1a] hover:bg-[#d14e0f] text-white px-8 h-12 text-base font-semibold">
+          <Button
+            onClick={handleRunEstimate}
+            disabled={retryCountdown !== null}
+            className="bg-[#e85c1a] hover:bg-[#d14e0f] text-white px-8 h-12 text-base font-semibold disabled:opacity-60"
+          >
             <Zap className="w-5 h-5 mr-2" />
             {estimateError ? 'Retry AI Estimate' : 'Run AI Estimate'}
           </Button>

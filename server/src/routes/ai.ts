@@ -13,10 +13,10 @@ import { CONFIDENCE_GATE } from '../config'
 
 const router = Router()
 
-// 10 interactive AI calls per user per hour
+// 25 interactive AI calls per user per hour
 const aiLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
-  max: 10,
+  max: 25,
   keyGenerator: (req) => (req as any).user?.id ?? req.ip ?? 'unknown',
   message: {
     success: false,
