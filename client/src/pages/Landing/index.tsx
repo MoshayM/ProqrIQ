@@ -1070,19 +1070,24 @@ export default function Landing() {
               </div>
             )}
             {!canInstall && !installed && (
-              <a
-                href={liveDownloads.windows.url}
-                download={liveDownloads.windows.filename}
-                className="mt-5 w-full flex items-center justify-center gap-2 py-3 px-4
-                           bg-[#1e2d4e] text-white font-semibold rounded-xl text-[13px]
-                           hover:bg-[#2d3e5c] transition-colors shadow-md shadow-[#1e2d4e]/20"
-              >
-                <Download className="w-4 h-4 flex-shrink-0" />
-                <span className="whitespace-nowrap">
-                  Download {liveDownloads.windows.build}
-                </span>
-                <span className="opacity-60 text-[11px]">{liveDownloads.windows.size}</span>
-              </a>
+              <>
+                <a
+                  href={liveDownloads.windows.url}
+                  download={liveDownloads.windows.filename}
+                  className="mt-5 w-full flex items-center justify-center gap-2 py-3 px-4
+                             bg-[#1e2d4e] text-white font-semibold rounded-xl text-[13px]
+                             hover:bg-[#2d3e5c] transition-colors shadow-md shadow-[#1e2d4e]/20"
+                >
+                  <Download className="w-4 h-4 flex-shrink-0" />
+                  <span className="whitespace-nowrap">
+                    Download {liveDownloads.windows.build}
+                  </span>
+                  <span className="opacity-60 text-[11px]">{liveDownloads.windows.size}</span>
+                </a>
+                <p className="mt-2 text-center text-[11px] text-[#9aa3b2]">
+                  If browser warns "isn't commonly downloaded" → ⋯ → Keep → Keep anyway
+                </p>
+              </>
             )}
           </motion.div>
 

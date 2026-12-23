@@ -513,10 +513,11 @@ export default function Download() {
             fallbackHref={`${GH_RELEASES}/latest`}
             delay={0.20}
             steps={[
-              'Download and run the NSIS installer (.exe).',
-              <span key="2"><strong>Windows SmartScreen may appear</strong> for new/unsigned builds — click <em>More info → Run anyway</em>. The app is built by GitHub Actions CI and is safe.</span>,
-              'ProqrIQ installs to your user directory (no admin rights needed for NSIS user-install).',
-              'Launch ProqrIQ from Start or desktop shortcut — it opens as a standalone window.',
+              'Click "Download for Windows" — the .exe starts downloading.',
+              <span key="2"><strong>Browser download warning</strong> ("isn't commonly downloaded"): click the <em>⋯ menu</em> next to the download → <em>Keep</em> → <em>Show more</em> → <em>Keep anyway</em>. This appears because the build is currently unsigned.</span>,
+              <span key="3"><strong>Windows SmartScreen</strong> may appear when you run it — click <em>More info → Run anyway</em>. The installer is built by GitHub Actions CI and SHA256-verified.</span>,
+              'ProqrIQ installs to your user directory — no admin rights needed.',
+              'Launch from Start or the desktop shortcut.',
             ]}
             note="Requires Windows 10 (build 1803+) or Windows 11 · WebView2 ships pre-installed on all current Windows · ~15 MB installer · Always loads the live proqriq.vercel.app."
           />
@@ -619,7 +620,7 @@ export default function Download() {
                 </li>
                 <li className="flex gap-2">
                   <div className="w-4 h-4 rounded-full border-2 border-amber-400 flex-shrink-0 mt-0.5" />
-                  <span><strong>Windows</strong>: current builds are unsigned — expect a SmartScreen warning. An EV code-signing certificate will be added for the v1.0 public release.</span>
+                  <span><strong>Windows</strong>: current builds are unsigned. Edge/Chrome will show "isn't commonly downloaded" — click <em>⋯ → Keep → Keep anyway</em>. Windows SmartScreen on run: <em>More info → Run anyway</em>. Code-signing is planned for v1.0.</span>
                 </li>
                 <li className="flex gap-2">
                   <div className="w-4 h-4 rounded-full border-2 border-amber-400 flex-shrink-0 mt-0.5" />
