@@ -378,12 +378,20 @@ ${kbEntriesText}
 5. overall_cost_eur = sum of cost_lines[].value_eur (non-one-time items).
 6. one_time_cost_eur = sum of cost_lines[] where is_one_time=true (tooling, NRE, etc.).
 7. final_price_eur = overall_cost_eur (no margin — applied externally).
-8. routing_path = e.g. "CN → SG → DE".
+8. routing_path = short e.g. "DE" or "CN→DE".
 9. Output ONLY valid JSON. No markdown fences. No preamble.
-10. BE CONCISE: ai_reasoning max 40 words. value_engineering max 2 items. assumptions max 2 items. notes fields: null unless essential.
+10. STRICT SIZE LIMITS — your whole response must be under 1400 tokens:
+    • cost_lines: max 6 items (consolidate overheads into 1 line)
+    • cycle_time_steps: max 4 steps
+    • material_breakdowns: max 2 items
+    • assumptions: max 1 item
+    • value_engineering: max 1 item
+    • ai_reasoning: 1 short sentence, max 20 words
+    • all notes/source_ref fields: null (omit verbose references)
+    • machine_model: null always
 
-Required JSON structure (compact — keep all string values short):
-{"confidence_score":85,"kb_coverage_pct":70,"overall_cost_eur":12.50,"final_price_eur":12.50,"one_time_cost_eur":500.00,"routing_path":"DE","ai_reasoning":"Key cost drivers: material DC01 at KB rate, 2-step stamping at regional rate.","cost_lines":[{"category":"material","label":"Steel DC01","value_eur":3.20,"source_tier":1,"source_ref":"KB","is_one_time":false,"notes":null,"sort_order":1}],"cycle_time_steps":[{"step_number":1,"process_name":"Blanking","machine_model":null,"cycle_time_sec":12.5,"setup_time_min":30,"labour_cost_eur":0.40,"machine_cost_eur":0.80,"notes":null,"source_tier":2}],"material_breakdowns":[{"material_name":"Steel DC01","material_grade":"DC01","quantity_kg":0.180,"price_per_kg_eur":0.95,"scrap_pct":5,"total_cost_eur":3.20,"source_tier":1,"source_ref":"KB","notes":null}],"assumptions":[{"field_name":"machine_rate","assumed_value":"65 EUR/hr","impact_eur":0.5,"notes":null}],"value_engineering":[{"suggestion":"Progressive die","saving_eur":1.20,"saving_pct":9.6,"effort":"medium","category":"process","notes":null}],"clarification_questions":[]}`
+Required JSON (use this exact compact format):
+{"confidence_score":85,"kb_coverage_pct":70,"overall_cost_eur":12.50,"final_price_eur":12.50,"one_time_cost_eur":500.00,"routing_path":"DE","ai_reasoning":"DC01 stamped in DE at standard regional rates.","cost_lines":[{"category":"material","label":"Steel DC01","value_eur":3.20,"source_tier":1,"source_ref":null,"is_one_time":false,"notes":null,"sort_order":1},{"category":"manufacturing","label":"Blanking+Forming","value_eur":4.50,"source_tier":2,"source_ref":null,"is_one_time":false,"notes":null,"sort_order":2},{"category":"overheads","label":"Overhead+Burden","value_eur":2.80,"source_tier":3,"source_ref":null,"is_one_time":false,"notes":null,"sort_order":3},{"category":"manufacturing","label":"Tooling NRE","value_eur":500.00,"source_tier":3,"source_ref":null,"is_one_time":true,"notes":null,"sort_order":4}],"cycle_time_steps":[{"step_number":1,"process_name":"Blanking","machine_model":null,"cycle_time_sec":12.5,"setup_time_min":30,"labour_cost_eur":0.40,"machine_cost_eur":0.80,"notes":null,"source_tier":2}],"material_breakdowns":[{"material_name":"Steel DC01","material_grade":"DC01","quantity_kg":0.18,"price_per_kg_eur":0.95,"scrap_pct":5,"total_cost_eur":3.20,"source_tier":1,"source_ref":null,"notes":null}],"assumptions":[{"field_name":"machine_rate","assumed_value":"65 EUR/hr","impact_eur":0.5,"notes":null}],"value_engineering":[{"suggestion":"Progressive die tooling","saving_eur":1.20,"saving_pct":9.6,"effort":"medium","category":"process","notes":null}],"clarification_questions":[]}`
 
   // ── Step 4: Call AI via router ───────────────────────────────────────────────
   const rawText = await completeWithRouter({
