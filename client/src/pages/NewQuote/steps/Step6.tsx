@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'sonner';
-import { Download, FileDown, Send, AlertTriangle, Loader2, Pencil } from 'lucide-react';
+import { Download, FileDown, Send, AlertTriangle, Loader2, Pencil, ChevronLeft } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { exportQuoteToPDF } from '../../../services/pdfExport';
 import { useAuth } from '../../../hooks/useAuth';
@@ -143,9 +143,18 @@ export default function Step6() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-[#1e2d4e]">Review & Submit</h2>
-        <p className="text-gray-500 mt-1">Review the complete quote before submitting for approval.</p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-[#1e2d4e]">Review & Submit</h2>
+          <p className="text-gray-500 mt-1">Review the complete quote before submitting for approval.</p>
+        </div>
+        <button
+          onClick={() => context.setStep(5)}
+          className="inline-flex items-center gap-1 text-sm text-[#e85c1a] hover:text-[#c94d10] font-medium transition-colors mt-1"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          Back to Assumptions
+        </button>
       </div>
 
       {/* Total cost hero */}

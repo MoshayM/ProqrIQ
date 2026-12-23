@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { Clock, Link2, Loader2, Pencil, X } from 'lucide-react';
+import { Clock, Link2, Loader2, Pencil, X, ChevronLeft } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { useQuoteContext } from '../../../contexts/QuoteContext';
 import { Button } from '../../../components/ui/button';
@@ -158,9 +158,18 @@ export default function Step3() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-[#1e2d4e]">Production Parameters</h2>
-        <p className="text-gray-500 mt-1">Set supply chain and volume parameters for cost estimation.</p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-[#1e2d4e]">Production Parameters</h2>
+          <p className="text-gray-500 mt-1">Set supply chain and volume parameters for cost estimation.</p>
+        </div>
+        <button
+          onClick={() => context.setStep(2)}
+          className="inline-flex items-center gap-1 text-sm text-[#e85c1a] hover:text-[#c94d10] font-medium transition-colors mt-1"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          Back to Geometry
+        </button>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">

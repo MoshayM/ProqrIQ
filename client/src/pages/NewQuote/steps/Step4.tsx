@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
-import { Zap, RefreshCw, ChevronDown, ChevronUp, AlertTriangle, Loader2, X, Timer, CheckCircle2, MessageSquare } from 'lucide-react'
+import { Zap, RefreshCw, ChevronDown, ChevronUp, ChevronLeft, AlertTriangle, Loader2, X, Timer, CheckCircle2, MessageSquare } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { api, extractApiError, extractApiErrorCode } from '../../../lib/api';
 import { useQuoteContext } from '../../../contexts/QuoteContext';
@@ -579,6 +579,13 @@ export default function Step4() {
           <p className="text-gray-500">Review the AI-generated cost breakdown below.</p>
         </div>
         <div className="flex flex-col items-end gap-1.5">
+          <button
+            onClick={() => context.setStep(3)}
+            className="inline-flex items-center gap-1 text-sm text-[#e85c1a] hover:text-[#c94d10] font-medium transition-colors"
+          >
+            <ChevronLeft className="w-4 h-4" />
+            Back to Production
+          </button>
           <div className="flex items-center gap-2 text-sm flex-wrap justify-end">
             <span className={`px-3 py-1 rounded-full font-medium ${
               estimate.confidence_score >= 80 ? 'bg-green-100 text-green-800' :

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { toast } from 'sonner';
-import { Trash2, Plus, Loader2 } from 'lucide-react';
+import { Trash2, Plus, Loader2, ChevronLeft } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { useQuoteContext } from '../../../contexts/QuoteContext';
 import { Button } from '../../../components/ui/button';
@@ -174,9 +174,18 @@ export default function Step2() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold text-[#1e2d4e]">Review Geometry</h2>
-        <p className="text-gray-500 mt-1">Confirm or correct the extracted part data before proceeding.</p>
+      <div className="flex items-start justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-[#1e2d4e]">Review Geometry</h2>
+          <p className="text-gray-500 mt-1">Confirm or correct the extracted part data before proceeding.</p>
+        </div>
+        <button
+          onClick={() => context.setStep(1)}
+          className="inline-flex items-center gap-1 text-sm text-[#e85c1a] hover:text-[#c94d10] font-medium transition-colors mt-1"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          Back to Drawing
+        </button>
       </div>
 
       <Card>
