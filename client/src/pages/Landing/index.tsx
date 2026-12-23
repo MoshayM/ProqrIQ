@@ -6,11 +6,40 @@ import {
   Brain, Layers, Package, MapPin, ShieldCheck, Cpu,
   ArrowRight, ChevronRight, Zap, Clock, Target, TrendingUp,
   CheckCircle2, Star, FileText, BarChart2, Sparkles,
-  Download, Smartphone, Monitor, Share2,
+  Download, Smartphone, Monitor, Share2, ExternalLink,
 } from 'lucide-react'
 import { Logo, LogoMark } from '../../components/ui/logo'
 import { cn } from '../../lib/utils'
 import { useInstallPrompt } from '../../hooks/useInstallPrompt'
+
+// ── GitHub releases (for one-click downloads on landing page) ────────────────
+const GH_RELEASES = 'https://github.com/MoshayM/ProqrIQ/releases'
+const GH_API_URL  = 'https://api.github.com/repos/MoshayM/ProqrIQ/releases?per_page=20'
+
+interface LandingRelease { android: string | null; ios: string | null; windows: string | null }
+
+function useLandingReleases() {
+  const [urls, setUrls] = useState<LandingRelease>({ android: null, ios: null, windows: null })
+  useEffect(() => {
+    fetch(GH_API_URL, { headers: { Accept: 'application/vnd.github.v3+json' } })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then((all: any[]) => {
+        const pick = (prefix: string, exts: string[]) => {
+          const r = all.find((r: any) => r.tag_name.startsWith(prefix))
+          if (!r) return null
+          const a = r.assets?.find((a: any) => exts.some(e => a.name.toLowerCase().endsWith(e)))
+          return a?.browser_download_url ?? null
+        }
+        setUrls({
+          android: pick('android-v', ['.apk']),
+          ios:     pick('ios-v',     ['.ipa']),
+          windows: pick('windows-v', ['.exe', '.msi']),
+        })
+      })
+      .catch(() => {/* silently fall back to /download links */})
+  }, [])
+  return urls
+}
 
 // ── animated counter ──────────────────────────────────────────────────────────
 function useCounter(target: number, duration = 1800, start = false) {
@@ -149,6 +178,7 @@ export default function Landing() {
   const [statsInView, setStatsInView] = useState(false)
   const [navScrolled, setNavScrolled] = useState(false)
   const { canInstall, triggerInstall, showIOSInstructions, installed } = useInstallPrompt()
+  const landingReleases = useLandingReleases()
   const [isMobile, setIsMobile] = useState(
     typeof window !== 'undefined' ? window.innerWidth < 768 : false
   )
@@ -1017,6 +1047,20 @@ export default function Landing() {
                 Already installed!
               </div>
             )}
+            {!canInstall && !installed && (
+              <a
+                href={landingReleases.windows ?? `${GH_RELEASES}/latest`}
+                target={landingReleases.windows ? '_self' : '_blank'}
+                rel="noopener noreferrer"
+                className="mt-5 w-full flex items-center justify-center gap-2 py-3 px-4
+                           bg-[#1e2d4e] text-white font-semibold rounded-xl text-[13px]
+                           hover:bg-[#2d3e5c] transition-colors shadow-md shadow-[#1e2d4e]/20"
+              >
+                <Download className="w-4 h-4 flex-shrink-0" />
+                <span className="whitespace-nowrap">Download for Windows</span>
+                {!landingReleases.windows && <ExternalLink className="w-3 h-3 opacity-60" />}
+              </a>
+            )}
           </motion.div>
 
           {/* Android */}
@@ -1051,13 +1095,16 @@ export default function Landing() {
               ))}
             </div>
             <a
-              href="/download"
+              href={landingReleases.android ?? `${GH_RELEASES}/latest`}
+              target={landingReleases.android ? '_self' : '_blank'}
+              rel="noopener noreferrer"
               className="flex items-center justify-center gap-2 w-full py-3 px-4
                          bg-[#1e2d4e] hover:bg-[#2d3e5c] text-white font-semibold rounded-xl
                          text-[13px] transition-colors shadow-md shadow-[#1e2d4e]/20"
             >
               <Download className="w-4 h-4 flex-shrink-0" />
               <span className="whitespace-nowrap">Download Android APK</span>
+              {!landingReleases.android && <ExternalLink className="w-3 h-3 opacity-60" />}
             </a>
           </motion.div>
 
@@ -1093,13 +1140,16 @@ export default function Landing() {
               ))}
             </div>
             <a
-              href="/download"
+              href={landingReleases.ios ?? `${GH_RELEASES}/latest`}
+              target={landingReleases.ios ? '_self' : '_blank'}
+              rel="noopener noreferrer"
               className="flex items-center justify-center gap-2 w-full py-3 px-4
                          bg-[#1e2d4e] hover:bg-[#2d3e5c] text-white font-semibold rounded-xl
                          text-[13px] transition-colors shadow-md shadow-[#1e2d4e]/20"
             >
               <Download className="w-4 h-4 flex-shrink-0" />
               <span className="whitespace-nowrap">Download iOS IPA</span>
+              {!landingReleases.ios && <ExternalLink className="w-3 h-3 opacity-60" />}
             </a>
           </motion.div>
         </div>

@@ -3,15 +3,14 @@ name: Build Windows EXE
 on:
   push:
     branches: [master]
-    paths:
-      - 'client/src-tauri/**'
-      - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 
 jobs:
   build-exe:
     name: Build Windows Installer
     runs-on: windows-latest
+    permissions:
+      contents: write
 
     steps:
       # ── 1. Checkout ────────────────────────────────────────────────────────

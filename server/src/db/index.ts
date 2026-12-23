@@ -4,12 +4,16 @@ import path from 'path'
 import * as schema from './schema'
 import { runMigrations } from './migrate'
 
-const isCloud = !!process.env.TURSO_DATABASE_URL
+const isCloud    = !!process.env.TURSO_DATABASE_URL
+// Vercel serverless: only /tmp is writable. Local dev: use the data/ folder.
+const localDbUrl = process.env.VERCEL
+  ? 'file:/tmp/autoquote.db'
+  : `file:${path.resolve(__dirname, '../../../data/autoquote.db')}`
 
 export const client = createClient(
   isCloud
     ? { url: process.env.TURSO_DATABASE_URL!, authToken: process.env.TURSO_AUTH_TOKEN }
-    : { url: `file:${path.resolve(__dirname, '../../../data/autoquote.db')}` }
+    : { url: localDbUrl }
 )
 
 export const db = drizzle(client, { schema })
