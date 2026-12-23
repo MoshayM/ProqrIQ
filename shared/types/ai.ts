@@ -52,8 +52,17 @@ export interface AICycleTimeStep {
   setup_time_min: number | null;
   labour_cost_eur: number | null;
   machine_cost_eur: number | null;
+  machine_rate_eur_hr: number | null;
+  labour_rate_eur_hr: number | null;
   notes: string | null;
   source_tier: SourceTier;
+}
+
+export interface AIOverheadDetail {
+  overhead_pct: number;
+  burden_pct: number;
+  qc_pct: number;
+  base_cost_eur: number;
 }
 
 // ─── Material Breakdown (AI output shape) ─────────────────────────────────────
@@ -106,6 +115,7 @@ export interface CostEstimateResult {
   routing_path: string;
   ai_reasoning: string;
   clarification_questions?: string[] | null;
+  overhead_detail?: AIOverheadDetail | null;
 }
 
 // ─── Part context passed into cost estimator ─────────────────────────────────

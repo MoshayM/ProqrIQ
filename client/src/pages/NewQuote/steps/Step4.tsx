@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { Zap, RefreshCw, ChevronDown, ChevronUp, ChevronLeft, AlertTriangle, Loader2, X, Timer, CheckCircle2, MessageSquare } from 'lucide-react'
+import CostBreakdownDetail from './CostBreakdownDetail'
 import { motion, AnimatePresence } from 'framer-motion'
 import { api, extractApiError, extractApiErrorCode } from '../../../lib/api';
 import { useQuoteContext } from '../../../contexts/QuoteContext';
@@ -718,6 +719,15 @@ export default function Step4() {
             </div>
           </CardContent>
         </Card>
+      )}
+
+      {/* Detailed editable cost calculation breakdown */}
+      {(estimate.material_breakdowns?.length > 0 || estimate.cycle_time_steps?.length > 0) && (
+        <CostBreakdownDetail
+          estimate={estimate}
+          lotSize={context.productionParams?.lot_size ?? 100}
+          marginPct={16}
+        />
       )}
 
       {/* Value Engineering */}
