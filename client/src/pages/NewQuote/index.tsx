@@ -148,6 +148,11 @@ function NewQuoteInner() {
             assumptions:         quote.assumptions         ?? [],
             value_engineering:   quote.value_engineering   ?? [],
           })
+
+          // Load saved manual costing overrides if present
+          if ((quote as any).costing_overrides) {
+            context.setCostingOverrides((quote as any).costing_overrides)
+          }
         }
 
         let step: WizardStep = 1

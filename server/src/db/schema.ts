@@ -153,6 +153,9 @@ export const quotations = sqliteTable('quotations', {
   share_token:             text('share_token'),
   share_token_expires_at:  text('share_token_expires_at'),
 
+  // User-saved manual costing overrides (JSON blob)
+  costing_overrides_json:  text('costing_overrides_json'),
+
   created_by:              text('created_by').references(() => users.id),
   created_at:              text('created_at').$defaultFn(() => new Date().toISOString()),
   updated_at:              text('updated_at').$defaultFn(() => new Date().toISOString()),

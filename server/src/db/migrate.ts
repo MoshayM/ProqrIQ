@@ -387,4 +387,7 @@ export async function runMigrations(client: Client): Promise<void> {
   await exec(client, `ALTER TABLE supplier_quotes ADD COLUMN portal_expires_at TEXT`)
   await exec(client, `ALTER TABLE supplier_quotes ADD COLUMN portal_submitted_at TEXT`)
   await exec(client, `CREATE UNIQUE INDEX IF NOT EXISTS idx_sq_portal_token ON supplier_quotes(portal_token)`)
+
+  // quotations — user-saved manual costing overrides
+  await exec(client, `ALTER TABLE quotations ADD COLUMN costing_overrides_json TEXT`)
 }

@@ -99,8 +99,9 @@ export const api = {
     restore:    (id: string)                       => client.post(`/quotations/${id}/restore`).then(d),
     versions:   (id: string)                       => client.get(`/quotations/${id}/versions`).then(d),
     exportExcel:(id: string)                       => client.get(`/quotations/${id}/export-excel`, { responseType: 'blob' }).then(r => r.data as Blob),
-    clone:      (id: string)                       => client.post(`/quotations/${id}/clone`).then(d),
-    compare:    (a: string, b: string)             => client.get(`/quotations/compare?a=${a}&b=${b}`).then(d),
+    clone:       (id: string)                       => client.post(`/quotations/${id}/clone`).then(d),
+    compare:     (a: string, b: string)             => client.get(`/quotations/compare?a=${a}&b=${b}`).then(d),
+    saveCosting: (id: string, body: unknown)        => client.put(`/quotations/${id}/costing`, body).then(d),
   },
   comments: {
     list:   (quoteId: string)                       => client.get(`/quotations/${quoteId}/comments`).then(d),

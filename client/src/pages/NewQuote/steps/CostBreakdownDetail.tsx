@@ -1,6 +1,6 @@
-import React, { useState, useCallback } from 'react'
+import React, { useState, useCallback, useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown, ChevronUp, RotateCcw, RefreshCw, Loader2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, RotateCcw, RefreshCw, Loader2, Save, Check, AlertTriangle } from 'lucide-react'
 import type { CostEstimateResult, AICycleTimeStep, AIMaterialBreakdown, DrawingAnalysisResult, AIMachiningParams, AIMachineHourlyRate } from '@shared/types'
 import { cn } from '../../../lib/utils'
 import { api } from '../../../lib/api'
@@ -9,6 +9,21 @@ import { FeatureChecksPanel }       from '../../../components/estimation/Feature
 import { MachiningParamsDisplay }   from '../../../components/estimation/MachiningParamsDisplay'
 import { MachineRatePanel }         from '../../../components/estimation/MachineRatePanel'
 import { MachiningParamsEditor }    from '../../../components/quote/MachiningParamsEditor'
+
+interface SaveCostingPayload {
+  mat_edits: MatEdit[]
+  step_edits: StepEdit[]
+  oh_edit: OhEdit
+  final_total_eur: number
+  final_price_eur: number
+}
+
+interface CostingOverrides {
+  mat_edits?:  MatEdit[]
+  step_edits?: StepEdit[]
+  oh_edit?:    OhEdit
+  saved_at?:   string | null
+}
 
 interface Props {
   estimate: CostEstimateResult
@@ -19,6 +34,8 @@ interface Props {
   quotationId?: string
   drawingAnalysis?: DrawingAnalysisResult | null
   userNetWeightG?: number | null
+  costingOverrides?: CostingOverrides | null
+  onSaveCosting?: (payload: SaveCostingPayload) => Promise<void>
 }
 
 interface MatEdit {
@@ -195,7 +212,7 @@ function buildInstructions(
 // ─── Main component ────────────────────────────────────────────────────────────
 export default function CostBreakdownDetail({
   estimate, lotSize, marginPct = 16, onRegenerate, isRegenerating = false,
-  quotationId, drawingAnalysis, userNetWeightG,
+  quotationId, drawingAnalysis, userNetWeightG, costingOverrides, onSaveCosting,
 }: Props) {
   const matBreaks: AIMaterialBreakdown[] = estimate.material_breakdowns ?? []
   const steps: AICycleTimeStep[]         = estimate.cycle_time_steps    ?? []
@@ -252,6 +269,30 @@ export default function CostBreakdownDetail({
   const [stepEdits, setStepEdits] = useState<StepEdit[]>(initSteps)
   const [ohEdit,    setOhEdit]    = useState<OhEdit>(initOh)
 
+  // Persistence state
+  const [isDirty,                setIsDirty]                = useState(false)
+  const [isSaving,               setIsSaving]               = useState(false)
+  const [savedAt,                setSavedAt]                = useState<string | null>(null)
+  const [showReestimateConfirm,  setShowReestimateConfirm]  = useState(false)
+  const overridesApplied = useRef(false)
+
+  // Load saved overrides once available (e.g. after resume)
+  useEffect(() => {
+    if (costingOverrides && !overridesApplied.current) {
+      overridesApplied.current = true
+      if (costingOverrides.mat_edits && costingOverrides.mat_edits.length === matBreaks.length)
+        setMatEdits(costingOverrides.mat_edits)
+      if (costingOverrides.step_edits && costingOverrides.step_edits.length === steps.length)
+        setStepEdits(costingOverrides.step_edits)
+      if (costingOverrides.oh_edit)
+        setOhEdit(costingOverrides.oh_edit)
+      setSavedAt(costingOverrides.saved_at ?? null)
+      setIsDirty(false)
+    }
+  }, [costingOverrides, matBreaks.length, steps.length])
+
+  const markDirty = useCallback(() => setIsDirty(true), [])
+
   const [matOpen, setMatOpen] = useState(true)
   const [mfgOpen, setMfgOpen] = useState(true)
   const [ohOpen,  setOhOpen]  = useState(true)
@@ -304,7 +345,26 @@ export default function CostBreakdownDetail({
 
   if (!hasMat && !hasMfg) return null
 
+  const handleSaveCosting = async () => {
+    if (!onSaveCosting) return
+    setIsSaving(true)
+    try {
+      await onSaveCosting({ mat_edits: matEdits, step_edits: stepEdits, oh_edit: ohEdit, final_total_eur: directTotal, final_price_eur: finalPrice })
+      setIsDirty(false)
+      setSavedAt(new Date().toISOString())
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   const handleRegenerate = async () => {
+    if (!onRegenerate) return
+    if (savedAt) { setShowReestimateConfirm(true); return }
+    await onRegenerate(buildInstructions(matEdits, matBreaks, stepEdits, steps, ohEdit, lotSize))
+  }
+
+  const handleRegenerateConfirmed = async () => {
+    setShowReestimateConfirm(false)
     if (!onRegenerate) return
     await onRegenerate(buildInstructions(matEdits, matBreaks, stepEdits, steps, ohEdit, lotSize))
   }
@@ -314,25 +374,61 @@ export default function CostBreakdownDetail({
 
       {/* ── Panel header ── */}
       <div className="bg-[#1e2d4e] px-4 py-3 flex items-start justify-between gap-4">
-        <div>
-          <h3 className="text-white font-semibold text-sm">Cost Calculation Detail</h3>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h3 className="text-white font-semibold text-sm">Cost Calculation Detail</h3>
+            {/* Status badge */}
+            {savedAt && !isDirty ? (
+              <span className="inline-flex items-center gap-1 text-[9px] px-2 py-0.5 rounded-full bg-green-500/20 text-green-300 font-semibold border border-green-500/30">
+                <Check className="w-2.5 h-2.5" />
+                Saved {new Date(savedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </span>
+            ) : isDirty ? (
+              <span className="inline-flex items-center gap-1 text-[9px] px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-300 font-semibold border border-orange-500/30">
+                Unsaved changes
+              </span>
+            ) : (
+              <span className="text-[9px] px-2 py-0.5 rounded-full bg-white/10 text-blue-200 font-semibold">
+                AI-generated
+              </span>
+            )}
+          </div>
           <p className="text-blue-200 text-xs mt-0.5">
             Click any <span className="border-b border-dashed border-blue-300">underlined value</span> to edit — totals recalculate instantly
           </p>
         </div>
-        {/* Delta vs AI total */}
-        {aiTotal > 0 && (
-          <div className={cn(
-            'flex-shrink-0 text-right text-xs rounded-lg px-3 py-1.5',
-            Math.abs(delta) < 0.5 ? 'bg-white/10 text-blue-100' :
-            delta > 0 ? 'bg-orange-900/50 text-orange-200' : 'bg-green-900/40 text-green-200',
-          )}>
-            <div className="font-mono font-bold text-sm">€{f2(finalPrice)}</div>
-            <div className="text-[10px] mt-0.5">
-              {Math.abs(delta) < 0.5 ? '≈ AI estimate' : `${delta > 0 ? '▲ +' : '▼ '}€${f2(delta)} vs AI`}
+        {/* Delta vs AI total + Save button */}
+        <div className="flex-shrink-0 flex flex-col items-end gap-2">
+          {aiTotal > 0 && (
+            <div className={cn(
+              'text-right text-xs rounded-lg px-3 py-1.5',
+              Math.abs(delta) < 0.5 ? 'bg-white/10 text-blue-100' :
+              delta > 0 ? 'bg-orange-900/50 text-orange-200' : 'bg-green-900/40 text-green-200',
+            )}>
+              <div className="font-mono font-bold text-sm">€{f2(finalPrice)}</div>
+              <div className="text-[10px] mt-0.5">
+                {Math.abs(delta) < 0.5 ? '≈ AI estimate' : `${delta > 0 ? '▲ +' : '▼ '}€${f2(delta)} vs AI`}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+          {onSaveCosting && (
+            <button
+              onClick={handleSaveCosting}
+              disabled={isSaving || !isDirty}
+              className={cn(
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+                isDirty && !isSaving
+                  ? 'bg-green-500 hover:bg-green-400 text-white shadow-sm'
+                  : 'bg-white/10 text-blue-200/50 cursor-not-allowed',
+              )}
+            >
+              {isSaving
+                ? <><Loader2 className="w-3 h-3 animate-spin" />Saving…</>
+                : <><Save className="w-3 h-3" />Save Changes</>
+              }
+            </button>
+          )}
+        </div>
       </div>
 
       {/* ── FEATURE FEASIBILITY CHECKS ── */}
@@ -346,15 +442,17 @@ export default function CostBreakdownDetail({
             total={matTotal}
             open={matOpen}
             onToggle={() => setMatOpen(v => !v)}
-            onReset={() => setMatEdits(initMat())}
+            onReset={() => { setMatEdits(initMat()); markDirty() }}
           />
           {matOpen && (
             <div className="px-4 py-4 space-y-5">
               {matBreaks.map((m, i) => {
                 const e = matEdits[i]; if (!e) return null
                 const c = matCalcs[i]
-                const setF = (f: keyof MatEdit, v: number) =>
+                const setF = (f: keyof MatEdit, v: number) => {
                   setMatEdits(prev => prev.map((p, j) => j === i ? { ...p, [f]: v } : p))
+                  markDirty()
+                }
 
                 return (
                   <div key={i}>
@@ -440,7 +538,7 @@ export default function CostBreakdownDetail({
             total={mfgTotal}
             open={mfgOpen}
             onToggle={() => setMfgOpen(v => !v)}
-            onReset={() => setStepEdits(initSteps())}
+            onReset={() => { setStepEdits(initSteps()); markDirty() }}
           />
           {mfgOpen && (
             <div className="divide-y divide-[#f0f2f5]">
@@ -448,8 +546,10 @@ export default function CostBreakdownDetail({
                 const e = stepEdits[i]; if (!e) return null
                 const c = stepCalcs[i]
                 const isOpen = !!openSteps[i]
-                const setF = (f: keyof StepEdit, v: number) =>
+                const setF = (f: keyof StepEdit, v: number) => {
                   setStepEdits(prev => prev.map((p, j) => j === i ? { ...p, [f]: v } : p))
+                  markDirty()
+                }
 
                 return (
                   <div key={i}>
@@ -604,7 +704,7 @@ export default function CostBreakdownDetail({
           total={ohTotal}
           open={ohOpen}
           onToggle={() => setOhOpen(v => !v)}
-          onReset={() => setOhEdit(initOh())}
+          onReset={() => { setOhEdit(initOh()); markDirty() }}
         />
         {ohOpen && (
           <div className="px-4 py-3 space-y-2">
@@ -612,7 +712,7 @@ export default function CostBreakdownDetail({
             <div className="grid grid-cols-2 gap-x-8 gap-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-gray-500 text-xs">Factory overhead</span>
-                <EditInput value={ohEdit.overhead_pct} onChange={v => setOhEdit(p => ({ ...p, overhead_pct: v }))} suffix="%" width="w-14" original={oh?.overhead_pct} />
+                <EditInput value={ohEdit.overhead_pct} onChange={v => { setOhEdit(p => ({ ...p, overhead_pct: v })); markDirty() }} suffix="%" width="w-14" original={oh?.overhead_pct} />
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-gray-400">€{f2(ohBase)} × {ohEdit.overhead_pct}%</span>
@@ -620,7 +720,7 @@ export default function CostBreakdownDetail({
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-gray-500 text-xs">Burden / facility</span>
-                <EditInput value={ohEdit.burden_pct} onChange={v => setOhEdit(p => ({ ...p, burden_pct: v }))} suffix="%" width="w-14" original={oh?.burden_pct} />
+                <EditInput value={ohEdit.burden_pct} onChange={v => { setOhEdit(p => ({ ...p, burden_pct: v })); markDirty() }} suffix="%" width="w-14" original={oh?.burden_pct} />
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-gray-400">€{f2(ohBase)} × {ohEdit.burden_pct}%</span>
@@ -628,7 +728,7 @@ export default function CostBreakdownDetail({
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-gray-500 text-xs">QC / inspection</span>
-                <EditInput value={ohEdit.qc_pct} onChange={v => setOhEdit(p => ({ ...p, qc_pct: v }))} suffix="%" width="w-14" original={oh?.qc_pct} />
+                <EditInput value={ohEdit.qc_pct} onChange={v => { setOhEdit(p => ({ ...p, qc_pct: v })); markDirty() }} suffix="%" width="w-14" original={oh?.qc_pct} />
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-gray-400">€{f2(ohBase)} × {ohEdit.qc_pct}%</span>
@@ -699,6 +799,40 @@ export default function CostBreakdownDetail({
                 : <><RefreshCw className="w-3.5 h-3.5" />Re-run AI Estimate</>
               }
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── Re-estimate confirmation modal ── */}
+      {showReestimateConfirm && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl p-6 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-orange-50 flex items-center justify-center flex-shrink-0">
+                <AlertTriangle className="w-5 h-5 text-orange-500" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-[#1e2d4e]">Re-run AI Estimate?</h3>
+                <p className="text-xs text-gray-500 mt-0.5">Your saved manual values will be replaced</p>
+              </div>
+            </div>
+            <p className="text-sm text-gray-600 leading-relaxed">
+              You have saved manual cost adjustments (€{f2(finalPrice)}). Re-running the AI will overwrite these with new AI-generated values.
+            </p>
+            <div className="flex gap-3 pt-1">
+              <button
+                onClick={() => setShowReestimateConfirm(false)}
+                className="flex-1 px-4 py-2 rounded-lg border border-gray-200 text-sm font-semibold text-gray-600 hover:bg-gray-50 transition-colors"
+              >
+                Keep my values
+              </button>
+              <button
+                onClick={handleRegenerateConfirmed}
+                className="flex-1 px-4 py-2 rounded-lg bg-[#e85c1a] hover:bg-[#d14e0f] text-white text-sm font-semibold transition-colors"
+              >
+                Re-estimate
+              </button>
+            </div>
           </div>
         </div>
       )}

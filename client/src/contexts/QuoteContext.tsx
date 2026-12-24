@@ -31,6 +31,16 @@ export interface ProductionParams {
   target_cart_price: number | null
 }
 
+// ─── Costing overrides shape (user-saved manual edits) ───────────────────────
+
+export interface CostingOverrides {
+  mat_edits?:  Array<{ quantity_kg: number; scrap_pct: number; price_per_kg_eur: number; scrap_recovery_eur_kg: number }>
+  step_edits?: Array<{ machine_rate_eur_hr: number; labour_rate_eur_hr: number; cycle_time_min: number; setup_time_min: number; tooling_cost_eur: number }>
+  oh_edit?:    { overhead_pct: number; burden_pct: number; qc_pct: number }
+  saved_at?:   string | null
+  saved_by?:   string | null
+}
+
 // ─── Context shape ───────────────────────────────────────────────────────────
 
 interface QuoteContextValue {
@@ -43,6 +53,7 @@ interface QuoteContextValue {
   drawingFile: File | null
   productionParams: Partial<ProductionParams>
   costEstimate: CostEstimateResult | null
+  costingOverrides: CostingOverrides | null
   isLoading: boolean
   error: string | null
   estimateError: string | null
@@ -56,6 +67,7 @@ interface QuoteContextValue {
   setDrawingFile: (file: File | null) => void
   setProductionParams: (params: Partial<ProductionParams>) => void
   setCostEstimate: (result: CostEstimateResult | null) => void
+  setCostingOverrides: (overrides: CostingOverrides | null) => void
   setLoading: (loading: boolean) => void
   setError: (error: string | null) => void
   setEstimateError: (msg: string | null, code?: string | null) => void
@@ -74,6 +86,7 @@ const defaultState = {
   drawingFile: null,
   productionParams: defaultProductionParams,
   costEstimate: null,
+  costingOverrides: null,
   isLoading: false,
   error: null,
   estimateError: null,
@@ -98,6 +111,8 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
     useState<Partial<ProductionParams>>(defaultProductionParams)
   const [costEstimate, setCostEstimateState] =
     useState<CostEstimateResult | null>(null)
+  const [costingOverrides, setCostingOverridesState] =
+    useState<CostingOverrides | null>(null)
   const [isLoading, setIsLoadingState] = useState(false)
   const [error, setErrorState] = useState<string | null>(null)
   const [estimateError, setEstimateErrorMsg] = useState<string | null>(null)
@@ -123,6 +138,10 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
     (result: CostEstimateResult | null) => setCostEstimateState(result),
     [],
   )
+  const setCostingOverrides = useCallback(
+    (overrides: CostingOverrides | null) => setCostingOverridesState(overrides),
+    [],
+  )
   const setLoading = useCallback((loading: boolean) => setIsLoadingState(loading), [])
   const setError = useCallback((err: string | null) => setErrorState(err), [])
   const setEstimateError = useCallback((msg: string | null, code: string | null = null) => {
@@ -139,6 +158,7 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
     setDrawingFileState(defaultState.drawingFile)
     setProductionParamsState(defaultState.productionParams)
     setCostEstimateState(defaultState.costEstimate)
+    setCostingOverridesState(defaultState.costingOverrides)
     setIsLoadingState(defaultState.isLoading)
     setErrorState(defaultState.error)
     setEstimateErrorMsg(defaultState.estimateError)
@@ -156,6 +176,7 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
         drawingFile,
         productionParams,
         costEstimate,
+        costingOverrides,
         isLoading,
         error,
         estimateError,
@@ -167,6 +188,7 @@ export function QuoteProvider({ children }: { children: React.ReactNode }) {
         setDrawingFile,
         setProductionParams,
         setCostEstimate,
+        setCostingOverrides,
         setLoading,
         setError,
         setEstimateError,

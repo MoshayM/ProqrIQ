@@ -310,6 +310,9 @@ router.get('/:id', requireAuth, async (req: Request, res: Response) => {
       weight_calc,
       feasibility_checks,
       ai_reasoning,
+      costing_overrides: quote.costing_overrides_json
+        ? (() => { try { return JSON.parse(quote.costing_overrides_json as string) } catch { return null } })()
+        : null,
     }
 
     // If assembly, include components
@@ -1122,6 +1125,53 @@ router.delete('/:id/comments/:cid', requireAuth, async (req: Request, res: Respo
     await db.update(quoteComments).set({ deleted_at: new Date().toISOString() }).where(eq(quoteComments.id, row.id))
     return res.json({ success: true })
   } catch (err) {
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
+// PUT /quotations/:id/costing — save user's manually-edited cost breakdown
+router.put('/:id/costing', requireAuth, requireRole(['engineer', 'admin', 'developer', 'cost_analyst']), async (req: Request, res: Response) => {
+  try {
+    const user = (req as any).user
+    const { id } = req.params
+    const { mat_edits, step_edits, oh_edit, final_total_eur, final_price_eur } = req.body
+
+    const [quote] = await db.select().from(quotations).where(eq(quotations.id, id))
+    if (!quote) return res.status(404).json({ success: false, error: 'Quotation not found' })
+    if (quote.deleted_at) return res.status(400).json({ success: false, error: 'Quotation is deleted' })
+    if (quote.created_by !== user.id && !ADMIN_ROLES.includes(user.role)) {
+      return res.status(403).json({ success: false, error: 'Forbidden' })
+    }
+
+    const overrides = {
+      mat_edits,
+      step_edits,
+      oh_edit,
+      saved_at: new Date().toISOString(),
+      saved_by: user.id,
+    }
+
+    await db.update(quotations).set({
+      costing_overrides_json: JSON.stringify(overrides),
+      overall_cost_eur: final_total_eur ?? quote.overall_cost_eur,
+      final_price_eur: final_price_eur ?? final_total_eur ?? quote.final_price_eur,
+      updated_at: new Date().toISOString(),
+    }).where(eq(quotations.id, id))
+
+    await db.insert(auditLog).values({
+      id: crypto.randomUUID(),
+      actor_id: user.id,
+      action: 'costing_override_saved',
+      resource_type: 'quotation',
+      resource_id: id,
+      diff_json: JSON.stringify({ final_total_eur, saved_by: user.email }),
+      diff_summary: `Manual costing saved. Total: €${final_total_eur != null ? Number(final_total_eur).toFixed(2) : '—'}`,
+      created_at: new Date().toISOString(),
+    }).catch(() => {})
+
+    return res.json({ success: true, data: { saved: true, overall_cost_eur: final_total_eur } })
+  } catch (err) {
+    console.error('Save costing error:', err)
     return res.status(500).json({ success: false, error: 'Internal server error' })
   }
 })

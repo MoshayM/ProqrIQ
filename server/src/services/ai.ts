@@ -558,6 +558,33 @@ async function persistCostEstimate(
   await db.delete(assumptions).where(eq(assumptions.quotation_id, quotationId))
   await db.delete(valueEngineering).where(eq(valueEngineering.quotation_id, quotationId))
 
+  // Recompute material cost_lines from breakdown params to ensure they match the detail view.
+  // The AI generates cost_lines and material_breakdowns independently; this reconciles them.
+  const computedMatTotal = (aiResult.material_breakdowns ?? []).reduce((sum, mb) => {
+    if (mb.quantity_kg != null && mb.price_per_kg_eur != null && mb.scrap_pct != null) {
+      const gross = mb.quantity_kg * (1 + mb.scrap_pct / 100)
+      mb.total_cost_eur = parseFloat((gross * mb.price_per_kg_eur).toFixed(4))
+      return sum + mb.total_cost_eur
+    }
+    return sum + (mb.total_cost_eur ?? 0)
+  }, 0)
+
+  const matLines = (aiResult.cost_lines ?? []).filter(l => l.category === 'material' && !l.is_one_time)
+  if (matLines.length > 0 && computedMatTotal > 0) {
+    const aiMatTotal = matLines.reduce((s, l) => s + l.value_eur, 0)
+    if (Math.abs(aiMatTotal - computedMatTotal) > 0.01) {
+      const ratio = computedMatTotal / (aiMatTotal || computedMatTotal)
+      for (const line of matLines) line.value_eur = parseFloat((line.value_eur * ratio).toFixed(4))
+    }
+  }
+
+  // Recompute overall cost from adjusted lines so the hero total matches the detail sum
+  const nonOnetime = (aiResult.cost_lines ?? []).filter(l => !l.is_one_time)
+  if (nonOnetime.length > 0) {
+    aiResult.overall_cost_eur = parseFloat(nonOnetime.reduce((s, l) => s + l.value_eur, 0).toFixed(4))
+    aiResult.final_price_eur = aiResult.overall_cost_eur
+  }
+
   // cost_lines
   for (const line of aiResult.cost_lines ?? []) {
     await db.insert(costLines).values({
@@ -588,6 +615,9 @@ async function persistCostEstimate(
       labour_cost_per_part: step.labour_cost_eur ?? null,
       machine_cost_per_part: step.machine_cost_eur ?? null,
       total_cost_per_part: (step.labour_cost_eur ?? 0) + (step.machine_cost_eur ?? 0),
+      machine_rate_per_hr: step.machine_rate_eur_hr ?? null,
+      labour_rate_per_hr: step.labour_rate_eur_hr ?? null,
+      machine_setup_time_min: step.setup_time_min ?? null,
       source_tier: step.source_tier,
       notes: step.notes ?? null,
       operation_type: opType,

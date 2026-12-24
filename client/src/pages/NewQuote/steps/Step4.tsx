@@ -731,6 +731,13 @@ export default function Step4() {
           quotationId={context.quotationId ?? undefined}
           drawingAnalysis={context.drawingAnalysis ?? null}
           userNetWeightG={context.drawingAnalysis?.net_weight_g ?? null}
+          costingOverrides={context.costingOverrides}
+          onSaveCosting={context.quotationId ? async (payload) => {
+            const result = await api.quotes.saveCosting(context.quotationId!, payload)
+            context.setCostEstimate({ ...estimate, overall_cost_eur: payload.final_total_eur, final_price_eur: payload.final_price_eur })
+            context.setCostingOverrides({ ...payload, saved_at: new Date().toISOString() })
+            return result
+          } : undefined}
           onRegenerate={async (instructions) => {
             if (!context.quotationId) return
             setIsRegenerating(true)
@@ -739,6 +746,7 @@ export default function Step4() {
               const result = await api.ai.regenerate({ quotation_id: context.quotationId, instructions })
               setEstimationTime((performance.now() - t0) / 1000)
               context.setCostEstimate(result.estimate)
+              context.setCostingOverrides(null) // AI regeneration clears manual overrides
               if (result.diff_summary) setDiffSummary(result.diff_summary)
               await api.quotes.update(context.quotationId, {
                 confidence_score: result.estimate.confidence_score,
