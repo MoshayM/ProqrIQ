@@ -16,7 +16,7 @@ export default defineConfig(async () => {
       includeAssets: ['favicon.svg', 'icon-*.png', 'og-image.png'],
       manifest: false, // we use our own public/manifest.json
       workbox: {
-        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         runtimeCaching: [
           {
@@ -65,9 +65,10 @@ export default defineConfig(async () => {
       rollupOptions: {
         output: {
           manualChunks: (id) => {
-            if (id.includes('node_modules/leaflet') || id.includes('node_modules/react-leaflet')) {
-              return 'leaflet'
-            }
+            if (id.includes('node_modules/three'))        return 'three'
+            if (id.includes('node_modules/pdfjs-dist'))   return 'pdfjs'
+            if (id.includes('node_modules/dxf-parser'))   return 'dxf'
+            if (id.includes('node_modules/leaflet') || id.includes('node_modules/react-leaflet')) return 'leaflet'
           },
         },
       },
