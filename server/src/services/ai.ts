@@ -429,7 +429,7 @@ ${kbEntriesText}
 7. final_price_eur = overall_cost_eur (no margin — applied externally).
 8. routing_path = short e.g. "DE" or "CN→DE".
 9. Output ONLY valid JSON. No markdown fences. No preamble.
-10. SIZE LIMITS — your whole response must be under 3500 tokens:
+10. SIZE LIMITS — keep the response compact but include all required detail fields:
     • cost_lines: max 6 items (consolidate overheads into 1 line)
     • cycle_time_steps: max 6 steps (one per distinct machining operation)
     • material_breakdowns: max 2 items
@@ -439,6 +439,7 @@ ${kbEntriesText}
     • all notes/source_ref fields: null (omit verbose references)
     • machine_model: null always
     • machine_rate_eur_hr and labour_rate_eur_hr: REQUIRED in every cycle_time_step
+    • machining_params, machine_rate_basis, weight_calc, and feasibility_checks are REQUIRED — do not omit them to save tokens
 11. Every cycle_time_step MUST include machine_rate_eur_hr (€/hr for the machine) and labour_rate_eur_hr (€/hr for the operator). These are the hourly rates, not the per-part costs. Use regional benchmark rates if not in KB.
 12. Always include overhead_detail with overhead_pct, burden_pct, qc_pct (all as percentages 0-100), and base_cost_eur (the manufacturing cost the percentages apply to).
 13. For every cycle_time_step include "machining_params" with the physics parameters for that operation. Examples:
@@ -467,7 +468,7 @@ Required JSON (use this compact format):
     task:    input.is_bulk ? 'bulk_costing' : 'costing',
     userId:  input.user_id ?? 'system',
     quoteId: quotation_id,
-    request: { systemPrompt, userPrompt, maxTokens: 4096, temperature: 0 },
+    request: { systemPrompt, userPrompt, maxTokens: 8192, temperature: 0 },
   })
 
   // ── Step 5: Parse + validate JSON ───────────────────────────────────────────
