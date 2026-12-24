@@ -29,7 +29,7 @@ import type {
   AIAssumption,
   AIValueEngineering,
 } from '../../../shared/types/ai'
-import type { SourceTier } from '../../../shared/types/quotation'
+import type { SourceTier, CommodityType, ProcurementType } from '../../../shared/types/quotation'
 
 // ─── Anthropic client (server-side only) ─────────────────────────────────────
 
@@ -904,146 +904,110 @@ Answer clearly and specifically using the cost data above.`
 }
 
 // ─── regenerateQuote ──────────────────────────────────────────────────────────
+// Rule #11: ONE COSTING PIPELINE — routes through costOnePart() instead of a
+// forked prompt. Engineer instructions are passed as additional_context so the
+// AI applies them on top of a full re-estimate (KB-first, all enriched fields).
 
 export async function regenerateQuote(
   quotationId: string,
   instructions: string,
   userId = 'system',
 ): Promise<{
-  updated_cost_lines: AICostLine[]
-  change_summary: string
-  diff: Record<string, unknown>
-  new_version_id: string
+  estimate: CostEstimateResult
+  diff_summary: string
 }> {
-  // Load existing quote
+  // ── Load quotation ──────────────────────────────────────────────────────────
   const quotation = await db.query.quotations.findFirst({
     where: eq(quotations.id, quotationId),
   })
   if (!quotation) throw new Error(`Quotation ${quotationId} not found`)
 
-  const existingCostLines = await db
-    .select()
-    .from(costLines)
-    .where(eq(costLines.quotation_id, quotationId))
+  // ── Load associated part ────────────────────────────────────────────────────
+  const part = quotation.part_id
+    ? await db.query.parts.findFirst({ where: eq(parts.id, quotation.part_id) })
+    : null
 
-  const existingAssumptions = await db
-    .select()
-    .from(assumptions)
-    .where(eq(assumptions.quotation_id, quotationId))
-
-  // KB-FIRST
-  const kbChunksResult = await searchKB(instructions, 'other', 8)
-  const kbContextText =
-    kbChunksResult.length > 0
-      ? kbChunksResult.map((c) => c.content).join('\n\n')
-      : 'No KB context found.'
-
-  const currentBreakdown = existingCostLines
-    .map(
-      (l) =>
-        `- [${l.category}] ${l.sub_item}: ${l.cost_eur ?? 0} EUR (source_tier=${l.source_tier})`,
-    )
-    .join('\n')
-
-  const systemPrompt = `You are an expert manufacturing cost engineer. Regenerate a cost estimate based on the engineer's instructions for changes. Return updated cost lines with a summary of changes.`
-
-  const userPrompt = `Current cost breakdown:
-${currentBreakdown}
-
-Current overall cost: ${quotation.overall_cost_eur ?? 0} EUR
-
-Engineer instructions for changes:
-${instructions}
-
-KB Context:
-${kbContextText}
-
-Produce an updated cost breakdown applying the requested changes.
-Output ONLY valid JSON. No markdown fences.
-
-{
-  "change_summary": "Brief description of what changed and why",
-  "updated_cost_lines": [
-    {
-      "category": "material",
-      "label": "Updated steel cost",
-      "value_eur": 2.90,
-      "source_tier": 2,
-      "source_ref": "KB adjustment per engineer instruction",
-      "is_one_time": false,
-      "notes": "Reduced due to material substitution",
-      "sort_order": 1
+  // ── Reconstruct drawing analysis from stored AI inference JSON ──────────────
+  let drawing_analysis: DrawingAnalysisResult | null = null
+  if (part?.ai_inference_json) {
+    try {
+      drawing_analysis = JSON.parse(part.ai_inference_json) as DrawingAnalysisResult
+    } catch {
+      drawing_analysis = null
     }
-  ],
-  "overall_cost_eur": 11.20
-}`
-
-  const rawText = await completeWithRouter({
-    task:    'costing',
-    userId,
-    quoteId: quotationId,
-    request: { systemPrompt, userPrompt, maxTokens: 3000 },
-  })
-
-  const aiResult = parseAIJSON<{
-    change_summary: string
-    updated_cost_lines: AICostLine[]
-    overall_cost_eur: number
-  }>(rawText)
-
-  // Coerce source tiers (invalid → tier 5)
-  for (const line of aiResult.updated_cost_lines ?? []) {
-    line.source_tier = coerceSourceTier(line.source_tier, `updated_cost_line[${line.label}]`)
   }
 
-  // Determine next version number
+  // ── Parse stored dimensions ─────────────────────────────────────────────────
+  let dimensionsJson: DrawingAnalysisResult['dimensions_json'] = null
+  if (part?.dimensions_json) {
+    try {
+      dimensionsJson = JSON.parse(part.dimensions_json)
+    } catch {
+      dimensionsJson = null
+    }
+  }
+
+  // ── Build CostInput ─────────────────────────────────────────────────────────
+  const costInput: CostInput = {
+    quotation_id: quotationId,
+    user_id: userId,
+    force_regenerate: true,
+    additional_context: instructions,
+    part: {
+      id:                    part?.id ?? quotationId,
+      part_name:             part?.part_name ?? 'Unknown Part',
+      part_number:           part?.part_number ?? null,
+      drawing_number:        part?.drawing_number ?? null,
+      commodity_type:        (part?.commodity_type as CommodityType) ?? null,
+      material_grade:        part?.material_grade ?? null,
+      dimensions_json:       dimensionsJson,
+      net_weight_g:          part?.net_weight_g ?? null,
+      surface_finish:        part?.surface_finish ?? null,
+      tolerance_class:       part?.tolerance_class ?? null,
+      manufacturing_process: part?.manufacturing_process ?? null,
+    },
+    production: {
+      supplier_country:        quotation.supplier_country ?? 'DE',
+      supplier_currency:       quotation.supplier_currency ?? 'EUR',
+      annual_volume:           quotation.annual_volume ?? 1000,
+      lot_size:                quotation.lot_size ?? 100,
+      lots_per_year:           quotation.lots_per_year ?? 10,
+      shifts_per_day:          quotation.shifts_per_day ?? 1,
+      annual_production_hours: quotation.annual_production_hours ?? 1760,
+      procurement_type:        (quotation.procurement_type as ProcurementType) ?? 'in_house',
+      current_cart_price:      quotation.current_cart_price ?? null,
+      target_cart_price:       quotation.target_cart_price ?? null,
+    },
+    drawing_analysis,
+    modified_process_steps: null,
+    exchange_rate:        quotation.exchange_rate ?? 1,
+    exchange_rate_source: quotation.exchange_rate_source ?? 'default',
+  }
+
+  // ── Full re-estimate via the single costing pipeline ───────────────────────
+  const estimate = await costOnePart(costInput)
+
+  // ── Version snapshot for history ────────────────────────────────────────────
   const versionRows = await db
     .select({ version_number: quoteVersions.version_number })
     .from(quoteVersions)
     .where(eq(quoteVersions.quotation_id, quotationId))
-
   const nextVersion = versionRows.length > 0
     ? Math.max(...versionRows.map((v) => v.version_number)) + 1
     : (quotation.version ?? 1) + 1
 
-  // Build diff
-  const oldCostMap: Record<string, number> = {}
-  for (const l of existingCostLines) {
-    oldCostMap[l.sub_item] = l.cost_eur ?? 0
-  }
-  const newCostMap: Record<string, number> = {}
-  for (const l of aiResult.updated_cost_lines ?? []) {
-    newCostMap[l.label] = l.value_eur
-  }
-  const diff: Record<string, unknown> = { old_cost_eur: quotation.overall_cost_eur, new_cost_eur: aiResult.overall_cost_eur, changes: [] }
-
-  // Save version snapshot (NOT replacing live cost lines)
-  const snapshotJson = JSON.stringify({
-    quotation,
-    cost_lines: existingCostLines,
-    assumptions: existingAssumptions,
-    proposed_cost_lines: aiResult.updated_cost_lines,
+  await db.insert(quoteVersions).values({
+    quotation_id:    quotationId,
+    version_number:  nextVersion,
+    snapshot_json:   JSON.stringify({ estimate }),
+    change_summary:  `Full re-estimate via costOnePart. Instructions: ${instructions.slice(0, 200)}`,
+    diff_json:       JSON.stringify({ old_cost_eur: quotation.overall_cost_eur, new_cost_eur: estimate.overall_cost_eur }),
+    regenerated_by_ai: true,
+    ai_instructions: instructions,
   })
 
-  const versionInsert = await db
-    .insert(quoteVersions)
-    .values({
-      quotation_id: quotationId,
-      version_number: nextVersion,
-      snapshot_json: snapshotJson,
-      change_summary: aiResult.change_summary,
-      diff_json: JSON.stringify(diff),
-      regenerated_by_ai: true,
-      ai_instructions: instructions,
-    })
-    .returning({ id: quoteVersions.id })
-
-  const newVersionId = versionInsert[0].id
-
   return {
-    updated_cost_lines: aiResult.updated_cost_lines ?? [],
-    change_summary: aiResult.change_summary ?? '',
-    diff,
-    new_version_id: newVersionId,
+    estimate,
+    diff_summary: `Re-estimated with engineer instructions. Overall cost: €${estimate.overall_cost_eur?.toFixed(2) ?? '—'} (was €${quotation.overall_cost_eur?.toFixed(2) ?? '—'}).`,
   }
 }
