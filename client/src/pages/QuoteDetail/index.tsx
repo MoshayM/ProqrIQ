@@ -285,7 +285,7 @@ export default function QuoteDetail() {
       )
       return { prev }
     },
-    onError: (_err: unknown, _vars: { notes: string }, ctx?: { prev?: Quotation }) => {
+    onError: (_err: unknown, _vars: { notes: string; adjusted_price_eur?: number | null }, ctx?: { prev?: Quotation }) => {
       if (ctx?.prev) queryClient.setQueryData(['quote', id], ctx.prev)
       toast.error('Failed to approve')
     },
