@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
-import { Zap, RefreshCw, ChevronDown, ChevronUp, ChevronLeft, AlertTriangle, Loader2, X, Timer, CheckCircle2, MessageSquare } from 'lucide-react'
+import { Zap, RefreshCw, ChevronDown, ChevronUp, ChevronLeft, AlertTriangle, Loader2, X, Timer, CheckCircle2, MessageSquare, Save } from 'lucide-react'
 import CostBreakdownDetail from './CostBreakdownDetail'
 import { motion, AnimatePresence } from 'framer-motion'
 import { api, extractApiError, extractApiErrorCode } from '../../../lib/api';
@@ -211,8 +211,10 @@ export default function Step4() {
   const [estimationTime,         setEstimationTime]         = useState<number | null>(null)
   const [showClarification,      setShowClarification]      = useState(false)
   const [clarificationAnswers,   setClarificationAnswers]   = useState<Record<number, string>>({})
+  const [detailIsDirty,          setDetailIsDirty]          = useState(false)
   const estimationStartRef = useRef<number | null>(null)
   const retryTimerRef      = useRef<ReturnType<typeof setInterval> | null>(null)
+  const detailSaveRef      = useRef<{ save: () => Promise<void> }>({ save: async () => {} })
 
   useEffect(() => {
     if (!isRunning) { setElapsedSecs(0); return }
@@ -732,6 +734,8 @@ export default function Step4() {
           drawingAnalysis={context.drawingAnalysis ?? null}
           userNetWeightG={context.drawingAnalysis?.net_weight_g ?? null}
           costingOverrides={context.costingOverrides}
+          onDirtyChange={setDetailIsDirty}
+          saveTriggerRef={detailSaveRef}
           onSaveCosting={context.quotationId ? async (payload) => {
             const result = await api.quotes.saveCosting(context.quotationId!, payload)
             context.setCostEstimate({ ...estimate, overall_cost_eur: payload.final_total_eur, final_price_eur: payload.final_price_eur })
@@ -811,10 +815,19 @@ export default function Step4() {
       )}
 
       {/* Action buttons */}
-      <div className="flex gap-3">
+      <div className="flex gap-3 flex-wrap">
         <Button variant="outline" onClick={() => setShowRegenerateModal(true)} className="flex-1" disabled={isRegenerating}>
           {isRegenerating ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Updating…</> : <><RefreshCw className="w-4 h-4 mr-2" />Regenerate</>}
         </Button>
+        {detailIsDirty && (
+          <Button
+            variant="outline"
+            onClick={() => detailSaveRef.current.save()}
+            className="flex-1 border-green-500 text-green-700 hover:bg-green-50 hover:border-green-600"
+          >
+            <Save className="w-4 h-4 mr-2" />Save Changes
+          </Button>
+        )}
         <Button
           onClick={() => context.setStep(5)}
           disabled={estimate.confidence_score < 70}

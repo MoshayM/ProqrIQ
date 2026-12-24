@@ -148,6 +148,22 @@ async function buildQuoteWorkbook(
   const { quotation, part, costLinesData, cycleTimeData, materialData, assumptionsData, veData } =
     await loadQuoteData(quotationId)
 
+  // Parse saved costing overrides (if any)
+  type ExcelMatEdit  = { quantity_kg: number; scrap_pct: number; price_per_kg_eur: number; scrap_recovery_eur_kg: number }
+  type ExcelStepEdit = { machine_rate_eur_hr: number; labour_rate_eur_hr: number; cycle_time_min: number; setup_time_min: number; tooling_cost_eur: number }
+  type ExcelOhEdit   = { overhead_pct: number; burden_pct: number; qc_pct: number }
+  type ExcelOverrides = { mat_edits?: ExcelMatEdit[]; step_edits?: ExcelStepEdit[]; oh_edit?: ExcelOhEdit; margin_pct?: number; final_total_eur?: number; final_price_eur?: number } | null
+  let overrides: ExcelOverrides = null
+  try {
+    const raw = (quotation as any).costing_overrides_json
+    if (raw) overrides = JSON.parse(raw)
+  } catch { /* ignore parse errors */ }
+
+  const effectiveDirectTotal = overrides?.final_total_eur ?? quotation.overall_cost_eur ?? 0
+  const effectiveMarginPct   = overrides?.margin_pct ?? 16
+  const effectiveFinalPrice  = overrides?.final_price_eur ?? (effectiveDirectTotal * (1 + effectiveMarginPct / 100))
+  const isAdjusted           = !!(overrides?.final_total_eur)
+
   const prefix = sheetPrefix ? `${sheetPrefix} – ` : ''
   const partLabel = part?.part_name ?? `Quote ${quotationId.slice(0, 8)}`
 
@@ -174,9 +190,11 @@ async function buildQuoteWorkbook(
     ['Lot Size', quotation.lot_size ?? '—'],
     ['Procurement Type', quotation.procurement_type ?? '—'],
     ['', ''],
-    ['Overall Cost (EUR)', eur(quotation.overall_cost_eur)],
+    ['Overall Cost (EUR)', eur(effectiveDirectTotal)],
     ['One-Time Cost (EUR)', eur(quotation.one_time_cost_eur)],
-    ['Final Price (EUR)', eur(quotation.final_price_eur)],
+    ['Margin %', pct(effectiveMarginPct)],
+    ['Final Price (EUR)', eur(effectiveFinalPrice)],
+    ['Cost Basis', isAdjusted ? 'Override-adjusted' : 'AI estimate'],
     ['Confidence Score', pct(quotation.confidence_score)],
     ['KB Coverage', pct(quotation.kb_coverage_pct)],
     ['Routing Path', quotation.routing_path ?? '—'],
@@ -190,6 +208,9 @@ async function buildQuoteWorkbook(
     row.eachCell((cell) => dataCell(cell, cell.value, alt))
     if (k === 'Overall Cost (EUR)' || k === 'Final Price (EUR)') {
       totalCell(row.getCell(2), v)
+    }
+    if (k === 'Cost Basis' && isAdjusted) {
+      row.getCell(2).font = { bold: true, name: 'Calibri', size: 10, color: { argb: '1E8C2D' } }
     }
   })
 
@@ -334,6 +355,136 @@ async function buildQuoteWorkbook(
   Object.entries(TIER_LABELS).forEach(([tier, label], i) => {
     addRow(kbSheet, [tier, label], i % 2 === 0)
   })
+
+  // ── Sheet 6: Cost Detail (only when overrides saved) ─────────────────────
+  if (isAdjusted && overrides) {
+    const cdSheet = wb.addWorksheet(`${prefix}Cost Detail`)
+    setColWidths(cdSheet, [30, 14, 10, 14, 14, 14])
+
+    cdSheet.mergeCells('A1:F1')
+    const cdTitle = cdSheet.getCell('A1')
+    cdTitle.value = `Override-Adjusted Cost Detail — ${partLabel}`
+    cdTitle.font = { bold: true, size: 13, color: { argb: WHITE }, name: 'Calibri' }
+    cdTitle.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }
+    cdTitle.alignment = { horizontal: 'center', vertical: 'middle' }
+    cdSheet.getRow(1).height = 26
+
+    let cdRow = 2
+
+    // Material section
+    if (overrides.mat_edits?.length) {
+      cdSheet.addRow([])
+      const matHdr = cdSheet.addRow(['Material', 'Net Weight (kg)', 'Scrap %', 'Rate (€/kg)', 'Scrap Credit (€)', 'Net Cost (€)'])
+      matHdr.eachCell((cell) => headerCell(cell, String(cell.value ?? '')))
+      matHdr.height = 20
+
+      let matTotal = 0
+      overrides.mat_edits.forEach((m, i) => {
+        const name     = materialData[i]?.material_name ?? `Material ${i + 1}`
+        const grade    = materialData[i]?.grade ?? ''
+        const gross    = m.quantity_kg * (1 + m.scrap_pct / 100)
+        const scrapWt  = gross - m.quantity_kg
+        const purchase = gross * m.price_per_kg_eur
+        const credit   = scrapWt * m.scrap_recovery_eur_kg
+        const net      = purchase - credit
+        matTotal += net
+        addRow(cdSheet, [`${name}${grade ? ` (${grade})` : ''}`, m.quantity_kg, m.scrap_pct, m.price_per_kg_eur, credit > 0 ? -credit : 0, net], i % 2 === 0)
+      })
+      const matTotalRow = cdSheet.addRow(['Material Total', '', '', '', '', matTotal])
+      matTotalRow.eachCell((cell) => totalCell(cell, cell.value))
+    }
+
+    // Manufacturing section
+    if (overrides.step_edits?.length) {
+      cdSheet.addRow([])
+      const mfgHdr = cdSheet.addRow(['Process Step', 'Cycle Time (min)', 'Machine Rate (€/hr)', 'Labour Rate (€/hr)', 'Tooling (€)', 'Step Total (€)'])
+      mfgHdr.eachCell((cell) => headerCell(cell, String(cell.value ?? '')))
+      mfgHdr.height = 20
+
+      let mfgTotal = 0
+      overrides.step_edits.forEach((s, i) => {
+        const name   = cycleTimeData[i]?.process_name ?? `Step ${i + 1}`
+        const ctHr   = s.cycle_time_min / 60
+        const mach   = s.machine_rate_eur_hr * ctHr
+        const lab    = s.labour_rate_eur_hr  * ctHr
+        const total  = mach + lab + s.tooling_cost_eur
+        mfgTotal += total
+        addRow(cdSheet, [name, s.cycle_time_min, s.machine_rate_eur_hr, s.labour_rate_eur_hr, s.tooling_cost_eur, total], i % 2 === 0)
+      })
+      const mfgTotalRow = cdSheet.addRow(['Manufacturing Total', '', '', '', '', mfgTotal])
+      mfgTotalRow.eachCell((cell) => totalCell(cell, cell.value))
+    }
+
+    // Overhead section
+    if (overrides.oh_edit) {
+      const oh = overrides.oh_edit
+      const mfgBase = overrides.step_edits?.reduce((s, e) => {
+        const ctHr = e.cycle_time_min / 60
+        return s + (e.machine_rate_eur_hr + e.labour_rate_eur_hr) * ctHr + e.tooling_cost_eur
+      }, 0) ?? 0
+
+      cdSheet.addRow([])
+      setColWidths(cdSheet, [30, 18, 14, 14, 14, 14])
+      const ohHdr = cdSheet.addRow(['Overhead Component', 'Base (€)', 'Rate %', 'Amount (€)', '', ''])
+      ohHdr.eachCell((cell) => headerCell(cell, String(cell.value ?? '')))
+      ohHdr.height = 20
+
+      const ohRows: Array<[string, number, number]> = [
+        ['Factory overhead',  mfgBase, oh.overhead_pct],
+        ['Burden / facility', mfgBase, oh.burden_pct],
+        ['QC / inspection',   mfgBase, oh.qc_pct],
+      ]
+      let ohTotal = 0
+      ohRows.forEach(([label, base, rate], i) => {
+        const amount = base * rate / 100
+        ohTotal += amount
+        addRow(cdSheet, [label, base, rate, amount, '', ''], i % 2 === 0)
+      })
+      const ohTotalRow = cdSheet.addRow(['Overhead Total', '', '', ohTotal, '', ''])
+      ohTotalRow.eachCell((cell) => totalCell(cell, cell.value))
+    }
+
+    // Summary section
+    {
+      cdSheet.addRow([])
+      const sumHdr = cdSheet.addRow(['Cost Summary', 'Amount (€)', '', '', '', ''])
+      sumHdr.eachCell((cell) => headerCell(cell, String(cell.value ?? '')))
+      sumHdr.height = 20
+
+      const matTotal = overrides.mat_edits?.reduce((s, m) => {
+        const gross = m.quantity_kg * (1 + m.scrap_pct / 100)
+        const scrapWt = gross - m.quantity_kg
+        return s + gross * m.price_per_kg_eur - scrapWt * m.scrap_recovery_eur_kg
+      }, 0) ?? 0
+      const mfgBase = overrides.step_edits?.reduce((s, e) => {
+        const ctHr = e.cycle_time_min / 60
+        return s + (e.machine_rate_eur_hr + e.labour_rate_eur_hr) * ctHr + e.tooling_cost_eur
+      }, 0) ?? 0
+      const oh = overrides.oh_edit
+      const ohTotal = oh ? mfgBase * (oh.overhead_pct + oh.burden_pct + oh.qc_pct) / 100 : 0
+      const marginAmt = effectiveDirectTotal * effectiveMarginPct / 100
+
+      const sumRows: Array<[string, number]> = [
+        ['Material', matTotal],
+        ['Manufacturing', mfgBase],
+        ['Overhead', ohTotal],
+        ['Direct Total', effectiveDirectTotal],
+        [`Margin (${effectiveMarginPct}%)`, marginAmt],
+        ['Final Price', effectiveFinalPrice],
+      ]
+      sumRows.forEach(([label, amount], i) => {
+        const row = cdSheet.addRow([label, amount, '', '', '', ''])
+        const isHighlight = label === 'Direct Total' || label === 'Final Price'
+        if (isHighlight) {
+          row.eachCell((cell) => totalCell(cell, cell.value))
+        } else {
+          row.eachCell((cell) => dataCell(cell, cell.value, i % 2 === 0))
+        }
+      })
+    }
+
+    void cdRow // suppress unused-var warning
+  }
 }
 
 // ─── exportQuoteToExcel ───────────────────────────────────────────────────────

@@ -37,6 +37,9 @@ export interface CostingOverrides {
   mat_edits?:  Array<{ quantity_kg: number; scrap_pct: number; price_per_kg_eur: number; scrap_recovery_eur_kg: number }>
   step_edits?: Array<{ machine_rate_eur_hr: number; labour_rate_eur_hr: number; cycle_time_min: number; setup_time_min: number; tooling_cost_eur: number }>
   oh_edit?:    { overhead_pct: number; burden_pct: number; qc_pct: number }
+  margin_pct?:      number
+  final_total_eur?: number
+  final_price_eur?: number
   saved_at?:   string | null
   saved_by?:   string | null
 }

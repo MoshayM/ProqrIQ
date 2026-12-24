@@ -54,6 +54,15 @@ function addWatermark(doc: jsPDF, text: string): void {
   }
 }
 
+type PdfCostingOverrides = {
+  mat_edits?: Array<{ quantity_kg: number; scrap_pct: number; price_per_kg_eur: number; scrap_recovery_eur_kg: number }>
+  step_edits?: Array<{ machine_rate_eur_hr: number; labour_rate_eur_hr: number; cycle_time_min: number; setup_time_min: number; tooling_cost_eur: number }>
+  oh_edit?: { overhead_pct: number; burden_pct: number; qc_pct: number }
+  margin_pct?: number
+  final_total_eur?: number
+  final_price_eur?: number
+} | null | undefined
+
 export function exportQuoteToPDF(
   quote: any,
   part: any,
@@ -61,7 +70,13 @@ export function exportQuoteToPDF(
   cycleTimeSteps: any[],
   materialBreakdowns: any[],
   userInfo?: UserInfo,
+  overrides?: PdfCostingOverrides,
 ) {
+  const effectiveDirectTotal = overrides?.final_total_eur ?? quote.overall_cost_eur ?? 0
+  const effectiveMarginPct   = overrides?.margin_pct ?? 16
+  const effectiveFinalPrice  = overrides?.final_price_eur ?? (effectiveDirectTotal * (1 + effectiveMarginPct / 100))
+  const isAdjusted           = !!(overrides?.final_total_eur)
+
   const reportId = buildReportId('QT')
   const doc = new jsPDF()
   applyFingerprint(doc, reportId, userInfo)
@@ -102,13 +117,13 @@ export function exportQuoteToPDF(
   doc.setFontSize(10)
   doc.text(`Confidence Score:`, 120, 48)
   doc.text(`${quote.confidence_score?.toFixed(1) ?? '—'}%`, 170, 48)
-  doc.text(`Overall Cost:`, 120, 55)
-  doc.text(formatCost(quote.overall_cost_eur), 170, 55)
-  doc.text(`One-Time Cost:`, 120, 62)
-  doc.text(formatCost(quote.one_time_cost_eur), 170, 62)
-  doc.text(`Final Price:`, 120, 69)
+  doc.text(isAdjusted ? `Direct Cost (adj.):` : `Overall Cost:`, 120, 55)
+  doc.text(formatCost(effectiveDirectTotal), 170, 55)
+  doc.text(isAdjusted ? `Margin:` : `One-Time Cost:`, 120, 62)
+  doc.text(isAdjusted ? `${effectiveMarginPct}%` : formatCost(quote.one_time_cost_eur), 170, 62)
+  doc.text(isAdjusted ? `Final Price (adj.):` : `Final Price:`, 120, 69)
   doc.setFont('helvetica', 'bold')
-  doc.text(formatCost(quote.final_price_eur), 170, 69)
+  doc.text(formatCost(effectiveFinalPrice), 170, 69)
 
   // Divider
   doc.setDrawColor(200, 200, 200)
@@ -137,7 +152,7 @@ export function exportQuoteToPDF(
     },
     bodyStyles: { fontSize: 9 },
     alternateRowStyles: { fillColor: [248, 249, 250] },
-    foot: [['', 'TOTAL', formatCost(quote.overall_cost_eur), '']],
+    foot: [['', isAdjusted ? 'TOTAL (Adjusted)' : 'TOTAL', formatCost(effectiveDirectTotal), '']],
     footStyles: {
       fillColor: [232, 92, 26],
       textColor: 255,
@@ -243,6 +258,156 @@ export function exportQuoteToPDF(
       alternateRowStyles: { fillColor: [248, 249, 250] },
       margin: { left: 14, right: 14 },
     })
+  }
+
+  // ─── Override-Adjusted Cost Detail ───────────────────────────────────────
+  if (isAdjusted && overrides) {
+    doc.addPage()
+    doc.setFillColor(30, 45, 78)
+    doc.rect(0, 0, 210, 12, 'F')
+    doc.setTextColor(255, 255, 255)
+    doc.setFontSize(8)
+    doc.text('ProqrIQ — Cost Engineering Report (continued)', 14, 8)
+    doc.setTextColor(0, 0, 0)
+
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(13)
+    doc.text('Adjusted Cost Detail', 14, 24)
+    doc.setFontSize(9)
+    doc.setFont('helvetica', 'normal')
+    doc.setTextColor(100, 100, 100)
+    doc.text('Values reflect user-confirmed overrides from Cost Calculation Detail', 14, 31)
+    doc.setTextColor(0, 0, 0)
+
+    let detailY = 36
+
+    // Material section
+    if (overrides.mat_edits?.length) {
+      const matRows = overrides.mat_edits.map((m, i) => {
+        const name       = materialBreakdowns[i]?.material_name ?? `Material ${i + 1}`
+        const grade      = materialBreakdowns[i]?.material_grade ?? ''
+        const gross      = m.quantity_kg * (1 + m.scrap_pct / 100)
+        const scrapWt    = gross - m.quantity_kg
+        const purchase   = gross * m.price_per_kg_eur
+        const credit     = scrapWt * m.scrap_recovery_eur_kg
+        const net        = purchase - credit
+        return [
+          `${name}${grade ? ` (${grade})` : ''}`,
+          `${m.quantity_kg.toFixed(3)} kg`,
+          `${m.scrap_pct}%`,
+          formatCost(m.price_per_kg_eur),
+          m.scrap_recovery_eur_kg > 0 ? `−${formatCost(credit)}` : '—',
+          formatCost(net),
+        ]
+      })
+      const matTotal = overrides.mat_edits.reduce((s, m) => {
+        const gross = m.quantity_kg * (1 + m.scrap_pct / 100)
+        const scrapWt = gross - m.quantity_kg
+        return s + gross * m.price_per_kg_eur - scrapWt * m.scrap_recovery_eur_kg
+      }, 0)
+      autoTable(doc, {
+        startY: detailY,
+        head: [['Material', 'Net Wt', 'Scrap %', 'Rate €/kg', 'Scrap Credit', 'Net Cost']],
+        body: matRows,
+        foot: [['', '', '', 'Material Total', '', formatCost(matTotal)]],
+        headStyles: { fillColor: [30, 45, 78], textColor: 255, fontStyle: 'bold', fontSize: 8 },
+        footStyles: { fillColor: [232, 92, 26], textColor: 255, fontStyle: 'bold', fontSize: 8 },
+        bodyStyles: { fontSize: 8 },
+        alternateRowStyles: { fillColor: [248, 249, 250] },
+        margin: { left: 14, right: 14 },
+      })
+      detailY = (doc as any).lastAutoTable.finalY + 8
+    }
+
+    // Manufacturing section
+    if (overrides.step_edits?.length) {
+      const remaining = doc.internal.pageSize.getHeight() - detailY
+      if (remaining < 50) { doc.addPage(); detailY = 20 }
+      const mfgRows = overrides.step_edits.map((s, i) => {
+        const name    = cycleTimeSteps[i]?.process_name ?? `Step ${i + 1}`
+        const ctHr    = s.cycle_time_min / 60
+        const mach    = s.machine_rate_eur_hr * ctHr
+        const lab     = s.labour_rate_eur_hr  * ctHr
+        const total   = mach + lab + s.tooling_cost_eur
+        return [
+          name,
+          `${s.cycle_time_min.toFixed(1)} min`,
+          `€${s.machine_rate_eur_hr.toFixed(0)}/hr`,
+          `€${s.labour_rate_eur_hr.toFixed(0)}/hr`,
+          s.tooling_cost_eur > 0 ? formatCost(s.tooling_cost_eur) : '—',
+          formatCost(total),
+        ]
+      })
+      const mfgTotal = overrides.step_edits.reduce((s, e) => {
+        const ctHr = e.cycle_time_min / 60
+        return s + (e.machine_rate_eur_hr + e.labour_rate_eur_hr) * ctHr + e.tooling_cost_eur
+      }, 0)
+      autoTable(doc, {
+        startY: detailY,
+        head: [['Process', 'Cycle Time', 'Machine Rate', 'Labour Rate', 'Tooling', 'Step Total']],
+        body: mfgRows,
+        foot: [['', '', '', '', 'Mfg Total', formatCost(mfgTotal)]],
+        headStyles: { fillColor: [30, 45, 78], textColor: 255, fontStyle: 'bold', fontSize: 8 },
+        footStyles: { fillColor: [232, 92, 26], textColor: 255, fontStyle: 'bold', fontSize: 8 },
+        bodyStyles: { fontSize: 8 },
+        alternateRowStyles: { fillColor: [248, 249, 250] },
+        margin: { left: 14, right: 14 },
+      })
+      detailY = (doc as any).lastAutoTable.finalY + 8
+    }
+
+    // Overhead + Cost Summary section
+    {
+      const remaining = doc.internal.pageSize.getHeight() - detailY
+      if (remaining < 60) { doc.addPage(); detailY = 20 }
+
+      const matTotal = overrides.mat_edits?.reduce((s, m) => {
+        const gross = m.quantity_kg * (1 + m.scrap_pct / 100)
+        const scrapWt = gross - m.quantity_kg
+        return s + gross * m.price_per_kg_eur - scrapWt * m.scrap_recovery_eur_kg
+      }, 0) ?? 0
+      const mfgTotal = overrides.step_edits?.reduce((s, e) => {
+        const ctHr = e.cycle_time_min / 60
+        return s + (e.machine_rate_eur_hr + e.labour_rate_eur_hr) * ctHr + e.tooling_cost_eur
+      }, 0) ?? 0
+      const oh = overrides.oh_edit
+      const ohBase   = mfgTotal
+      const ohTotal  = oh ? ohBase * (oh.overhead_pct + oh.burden_pct + oh.qc_pct) / 100 : 0
+
+      autoTable(doc, {
+        startY: detailY,
+        head: [['Cost Summary', 'Value']],
+        body: [
+          ['Material',      formatCost(matTotal)],
+          ['Manufacturing', formatCost(mfgTotal)],
+          ...(oh ? [
+            [`  Factory overhead (${oh.overhead_pct}%)`, formatCost(ohBase * oh.overhead_pct / 100)],
+            [`  Burden / facility (${oh.burden_pct}%)`,  formatCost(ohBase * oh.burden_pct   / 100)],
+            [`  QC / inspection (${oh.qc_pct}%)`,        formatCost(ohBase * oh.qc_pct       / 100)],
+          ] : []),
+          ['Total overhead', formatCost(ohTotal)],
+          ['Direct total',   formatCost(effectiveDirectTotal)],
+          [`Margin (${effectiveMarginPct}%)`, formatCost(effectiveDirectTotal * effectiveMarginPct / 100)],
+          ['Final Price',    formatCost(effectiveFinalPrice)],
+        ],
+        headStyles: { fillColor: [30, 45, 78], textColor: 255, fontStyle: 'bold', fontSize: 9 },
+        bodyStyles: { fontSize: 9 },
+        columnStyles: { 1: { halign: 'right', font: 'courier' } },
+        willDrawCell: (data) => {
+          const lbl = String(data.cell.raw ?? '')
+          if (lbl === 'Direct total' || lbl === 'Final Price') {
+            data.cell.styles.fontStyle = 'bold'
+            data.cell.styles.fillColor = [240, 243, 250]
+          }
+          if (lbl === 'Final Price') {
+            data.cell.styles.fillColor = [232, 92, 26]
+            data.cell.styles.textColor = [255, 255, 255]
+          }
+        },
+        alternateRowStyles: { fillColor: [248, 249, 250] },
+        margin: { left: 14, right: 100 },
+      })
+    }
   }
 
   // ─── Footer on all pages (page numbers + fingerprint) ────────────────────

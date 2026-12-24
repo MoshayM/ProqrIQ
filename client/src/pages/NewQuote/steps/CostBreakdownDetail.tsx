@@ -14,6 +14,7 @@ interface SaveCostingPayload {
   mat_edits: MatEdit[]
   step_edits: StepEdit[]
   oh_edit: OhEdit
+  margin_pct: number
   final_total_eur: number
   final_price_eur: number
 }
@@ -22,6 +23,7 @@ interface CostingOverrides {
   mat_edits?:  MatEdit[]
   step_edits?: StepEdit[]
   oh_edit?:    OhEdit
+  margin_pct?: number
   saved_at?:   string | null
 }
 
@@ -36,6 +38,8 @@ interface Props {
   userNetWeightG?: number | null
   costingOverrides?: CostingOverrides | null
   onSaveCosting?: (payload: SaveCostingPayload) => Promise<void>
+  onDirtyChange?: (isDirty: boolean) => void
+  saveTriggerRef?: React.MutableRefObject<{ save: () => Promise<void> }>
 }
 
 interface MatEdit {
@@ -213,6 +217,7 @@ function buildInstructions(
 export default function CostBreakdownDetail({
   estimate, lotSize, marginPct = 16, onRegenerate, isRegenerating = false,
   quotationId, drawingAnalysis, userNetWeightG, costingOverrides, onSaveCosting,
+  onDirtyChange, saveTriggerRef,
 }: Props) {
   const matBreaks: AIMaterialBreakdown[] = estimate.material_breakdowns ?? []
   const steps: AICycleTimeStep[]         = estimate.cycle_time_steps    ?? []
@@ -268,6 +273,7 @@ export default function CostBreakdownDetail({
   const [matEdits,  setMatEdits]  = useState<MatEdit[]>(initMat)
   const [stepEdits, setStepEdits] = useState<StepEdit[]>(initSteps)
   const [ohEdit,    setOhEdit]    = useState<OhEdit>(initOh)
+  const [marginEdit, setMarginEdit] = useState<number>(() => costingOverrides?.margin_pct ?? marginPct)
 
   // Persistence state
   const [isDirty,                setIsDirty]                = useState(false)
@@ -286,6 +292,8 @@ export default function CostBreakdownDetail({
         setStepEdits(costingOverrides.step_edits)
       if (costingOverrides.oh_edit)
         setOhEdit(costingOverrides.oh_edit)
+      if (costingOverrides.margin_pct != null)
+        setMarginEdit(costingOverrides.margin_pct)
       setSavedAt(costingOverrides.saved_at ?? null)
       setIsDirty(false)
     }
@@ -334,7 +342,7 @@ export default function CostBreakdownDetail({
   const ohTotal   = ohAmount + burdenAmt + qcAmt
 
   const directTotal  = matTotal + mfgTotal + sdTotal + ohTotal
-  const marginAmount = directTotal * marginPct / 100
+  const marginAmount = directTotal * marginEdit / 100
   const finalPrice   = directTotal + marginAmount
 
   const aiTotal = estimate.overall_cost_eur ?? 0
@@ -351,13 +359,17 @@ export default function CostBreakdownDetail({
     if (!onSaveCosting) return
     setIsSaving(true)
     try {
-      await onSaveCosting({ mat_edits: matEdits, step_edits: stepEdits, oh_edit: ohEdit, final_total_eur: directTotal, final_price_eur: finalPrice })
+      await onSaveCosting({ mat_edits: matEdits, step_edits: stepEdits, oh_edit: ohEdit, margin_pct: marginEdit, final_total_eur: directTotal, final_price_eur: finalPrice })
       setIsDirty(false)
       setSavedAt(new Date().toISOString())
     } finally {
       setIsSaving(false)
     }
   }
+
+  // Sync dirty state to parent + keep external save ref current
+  useEffect(() => { onDirtyChange?.(isDirty) }, [isDirty, onDirtyChange])
+  if (saveTriggerRef) saveTriggerRef.current = { save: handleSaveCosting }
 
   const handleRegenerate = async () => {
     if (!onRegenerate) return
@@ -758,7 +770,11 @@ export default function CostBreakdownDetail({
             <span className="font-mono font-semibold text-[#1e2d4e]">€{f2(directTotal)}</span>
           </div>
           <div className="flex justify-between items-center py-0.5 text-gray-500">
-            <span className="text-sm">Margin ({marginPct}% — applied at final submission)</span>
+            <span className="text-sm flex items-center gap-1.5">
+              Margin
+              <EditInput value={marginEdit} onChange={v => { setMarginEdit(v); markDirty() }} suffix="%" width="w-12" original={marginPct} />
+              <span className="text-xs text-gray-400">— applied at final submission</span>
+            </span>
             <span className="font-mono text-sm">+ €{f2(marginAmount)}</span>
           </div>
           <div className="flex justify-between items-center pt-2 border-t border-[#e5e8ef]">

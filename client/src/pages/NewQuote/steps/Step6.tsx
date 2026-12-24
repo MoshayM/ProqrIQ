@@ -48,6 +48,12 @@ export default function Step6() {
   const da = context.drawingAnalysis;
   const pp = context.productionParams;
   const estimate = context.costEstimate;
+  const overrides = context.costingOverrides;
+
+  // Override-aware totals — use saved values when present, fall back to AI
+  const effectiveDirectTotal = overrides?.final_total_eur ?? estimate?.overall_cost_eur ?? 0;
+  const effectiveMarginPct   = overrides?.margin_pct ?? 16;
+  const effectiveFinalPrice  = overrides?.final_price_eur ?? (effectiveDirectTotal * (1 + effectiveMarginPct / 100));
 
   const groupedLines = estimate?.cost_lines.reduce<Record<string, typeof estimate.cost_lines>>(
     (acc, line) => {
@@ -59,15 +65,30 @@ export default function Step6() {
     {}
   ) ?? {};
 
-  const materialCost = estimate?.cost_lines
-    .filter((l) => l.category === 'material')
-    .reduce((sum, l) => sum + l.value_eur, 0) ?? 0;
+  // Override-aware material cost (for volume sensitivity)
+  const materialCost = (() => {
+    if (overrides?.mat_edits?.length) {
+      return overrides.mat_edits.reduce((sum, m) => {
+        const gross    = m.quantity_kg * (1 + m.scrap_pct / 100);
+        const scrapWt  = gross - m.quantity_kg;
+        return sum + (gross * m.price_per_kg_eur) - (scrapWt * m.scrap_recovery_eur_kg);
+      }, 0);
+    }
+    return estimate?.cost_lines.filter(l => l.category === 'material').reduce((sum, l) => sum + l.value_eur, 0) ?? 0;
+  })();
 
-  const labourCost = estimate?.cost_lines
-    .filter((l) => l.category === 'manufacturing')
-    .reduce((sum, l) => sum + l.value_eur, 0) ?? 0;
+  // Override-aware manufacturing cost (for volume sensitivity)
+  const labourCost = (() => {
+    if (overrides?.step_edits?.length) {
+      return overrides.step_edits.reduce((sum, s) => {
+        const ctHr = s.cycle_time_min / 60;
+        return sum + (s.machine_rate_eur_hr + s.labour_rate_eur_hr) * ctHr + s.tooling_cost_eur;
+      }, 0);
+    }
+    return estimate?.cost_lines.filter(l => l.category === 'manufacturing').reduce((sum, l) => sum + l.value_eur, 0) ?? 0;
+  })();
 
-  const baseTotal = estimate?.overall_cost_eur ?? 0;
+  const baseTotal = effectiveDirectTotal;
   const annualVol = pp.annual_volume ?? 0;
 
   const handleExportExcel = async () => {
@@ -103,6 +124,7 @@ export default function Step6() {
         estimate.cycle_time_steps,
         estimate.material_breakdowns,
         { email: user?.email, id: user?.id, plan },
+        context.costingOverrides,
       );
       toast.success('PDF downloaded');
     } catch { toast.error('Failed to generate PDF') }
@@ -160,9 +182,11 @@ export default function Step6() {
       {/* Total cost hero */}
       {estimate && (
         <div className="bg-[#1e2d4e] rounded-2xl p-6 text-white">
-          <p className="text-sm text-blue-200 mb-1">Total Estimated Cost</p>
-          <p className="text-4xl font-bold mb-2">{formatEur(estimate.overall_cost_eur)}</p>
-          <div className="flex items-center gap-3">
+          <p className="text-sm text-blue-200 mb-1">
+            {overrides?.final_price_eur ? 'Final Price (Adjusted)' : 'Total Estimated Cost'}
+          </p>
+          <p className="text-4xl font-bold mb-2">{formatEur(effectiveFinalPrice)}</p>
+          <div className="flex items-center gap-3 flex-wrap">
             <span className={`px-3 py-1 rounded-full text-xs font-medium ${
               estimate.confidence_score >= 80
                 ? 'bg-green-400/20 text-green-200'
@@ -173,6 +197,11 @@ export default function Step6() {
               {estimate.confidence_score}% confidence
             </span>
             <span className="text-blue-200 text-sm">{estimate.kb_coverage_pct}% KB coverage</span>
+            {overrides?.final_total_eur && (
+              <span className="text-blue-300 text-xs font-mono">
+                Direct: {formatEur(effectiveDirectTotal)} + {effectiveMarginPct}% margin
+              </span>
+            )}
           </div>
         </div>
       )}
@@ -297,9 +326,11 @@ export default function Step6() {
                     </React.Fragment>
                   ))}
                   <tr className="border-t-2 border-gray-300 bg-gray-50">
-                    <td className="py-3 px-3 font-bold text-[#1e2d4e] text-base">Total Cost</td>
+                    <td className="py-3 px-3 font-bold text-[#1e2d4e] text-base">
+                      Total Cost{overrides?.final_total_eur ? ' (Adjusted)' : ''}
+                    </td>
                     <td className="py-3 px-3 text-right font-bold font-mono text-[#1e2d4e] text-base">
-                      {formatEur(estimate.overall_cost_eur)}
+                      {formatEur(effectiveDirectTotal)}
                     </td>
                     <td />
                   </tr>
