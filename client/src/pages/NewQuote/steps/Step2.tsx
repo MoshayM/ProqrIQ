@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { toast } from 'sonner';
 import { Trash2, Plus, Loader2, ChevronLeft } from 'lucide-react';
 import { api } from '../../../lib/api';
 import { useQuoteContext } from '../../../contexts/QuoteContext';
 import { Button } from '../../../components/ui/button';
 import { Card, CardContent } from '../../../components/ui/card';
+import EngineeringPropertiesPanel, { type EngineeringProps } from '../../../components/EngineeringPropertiesPanel';
 
 interface ProcessStep {
   step_number: number;
@@ -71,6 +72,32 @@ export default function Step2() {
   );
   const [editedFields, setEditedFields] = useState<Set<string>>(new Set());
   const [isSaving, setIsSaving] = useState(false);
+
+  // Engineering properties panel — synced from dimension state
+  const [engMaterial, setEngMaterial] = useState<{ name: string | null; density: number | null }>({ name: null, density: null })
+
+  const engProps: EngineeringProps = useMemo(() => ({
+    length_mm:        parseFloat(dimensions.length_mm)  || null,
+    width_mm:         parseFloat(dimensions.width_mm)   || null,
+    height_mm:        parseFloat(dimensions.height_mm)  || null,
+    volume_cm3:       null,
+    surface_area_cm2: null,
+    material_density: engMaterial.density,
+    material_name:    engMaterial.name,
+  }), [dimensions, engMaterial])
+
+  const handleEngChange = (p: EngineeringProps) => {
+    setEngMaterial({ name: p.material_name ?? null, density: p.material_density ?? null })
+    // Sync back L/W/H if changed in panel
+    if (p.length_mm != null) setDimensions(d => ({ ...d, length_mm: String(p.length_mm!) }))
+    if (p.width_mm  != null) setDimensions(d => ({ ...d, width_mm:  String(p.width_mm!) }))
+    if (p.height_mm != null) setDimensions(d => ({ ...d, height_mm: String(p.height_mm!) }))
+    // Sync mass → weight field if material set
+    const mass_g = p.volume_cm3 != null && p.material_density != null
+      ? p.volume_cm3 * p.material_density
+      : null
+    if (mass_g != null) setWeightG(mass_g.toFixed(3))
+  }
 
   const markEdited = (field: string) => {
     setEditedFields((prev) => new Set(prev).add(field));
@@ -187,6 +214,10 @@ export default function Step2() {
           Back to Drawing
         </button>
       </div>
+
+      {/* Two-column layout: form on left, engineering panel on right */}
+      <div className="flex flex-col xl:flex-row gap-6">
+      <div className="flex-1 min-w-0 space-y-6">
 
       <Card>
         <CardContent className="pt-6">
@@ -384,6 +415,23 @@ export default function Step2() {
           )}
         </CardContent>
       </Card>
+
+      {/* Close left column */}
+      </div>
+
+      {/* Right: Engineering Properties Panel */}
+      <div className="w-full xl:w-80 flex-shrink-0">
+        <div className="sticky top-4">
+          <EngineeringPropertiesPanel
+            props={engProps}
+            onChange={handleEngChange}
+            source="manual"
+          />
+        </div>
+      </div>
+
+      {/* Close two-column wrapper */}
+      </div>
 
       {editedFields.size > 0 && (
         <div className="flex items-center gap-2 text-sm text-[#e85c1a]">

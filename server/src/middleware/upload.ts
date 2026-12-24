@@ -17,10 +17,12 @@ const DRAWING_MIME_TYPES = new Set([
   'model/step',
   'application/iges',
   'model/iges',
-  'application/octet-stream', // fallback for STEP/IGES from most browsers
+  'application/octet-stream', // fallback for STEP/IGES/GLB from most browsers
+  'model/gltf-binary',
+  'model/gltf+json',
 ])
 
-const CAD_EXTENSIONS = new Set(['.step', '.stp', '.iges', '.igs', '.stl', '.obj', '.dxf'])
+const CAD_EXTENSIONS = new Set(['.step', '.stp', '.iges', '.igs', '.stl', '.obj', '.dxf', '.glb', '.gltf'])
 
 const KB_MIME_TYPES = new Set([
   'application/pdf',
