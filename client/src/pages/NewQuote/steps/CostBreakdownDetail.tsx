@@ -543,6 +543,7 @@ export default function CostBreakdownDetail({
                           <MachiningParamsDisplay
                             params={step.machining_params as unknown as Record<string, unknown>}
                             ctSec={step.cycle_time_sec}
+                            onCTChange={ct => setF('cycle_time_min', ct)}
                             onConfigureClick={
                               quotationId && dbStepByNumber[step.step_number]
                                 ? () => setMachEditorStep(dbStepByNumber[step.step_number])
@@ -556,6 +557,7 @@ export default function CostBreakdownDetail({
                           <MachineRatePanel
                             basis={step.machine_rate_basis as unknown as AIMachineHourlyRate}
                             computedRate={e.machine_rate_eur_hr}
+                            onRateChange={rate => setF('machine_rate_eur_hr', rate)}
                           />
                         )}
                       </div>
