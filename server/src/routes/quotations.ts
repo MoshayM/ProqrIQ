@@ -1160,12 +1160,11 @@ router.put('/:id/costing', requireAuth, requireRole(['engineer', 'admin', 'devel
 
     await db.insert(auditLog).values({
       id: crypto.randomUUID(),
-      actor_id: user.id,
+      user_id: user.id,
       action: 'costing_override_saved',
-      resource_type: 'quotation',
-      resource_id: id,
-      diff_json: JSON.stringify({ final_total_eur, saved_by: user.email }),
-      diff_summary: `Manual costing saved. Total: €${final_total_eur != null ? Number(final_total_eur).toFixed(2) : '—'}`,
+      entity_type: 'quotations',
+      entity_id: id,
+      details: `Manual costing saved. Total: €${final_total_eur != null ? Number(final_total_eur).toFixed(2) : '—'}`,
       created_at: new Date().toISOString(),
     }).catch(() => {})
 
