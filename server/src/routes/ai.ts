@@ -88,7 +88,7 @@ const querySchema = z.object({
 
 const regenerateSchema = z.object({
   quotation_id: z.string().min(1),
-  instructions: z.string().min(1).max(1000),
+  instructions: z.string().min(1).max(6000),
 })
 
 // ─── Routes ───────────────────────────────────────────────────────────────────
