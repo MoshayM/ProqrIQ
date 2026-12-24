@@ -18,6 +18,7 @@ interface Props {
   isRegenerating?: boolean
   quotationId?: string
   drawingAnalysis?: DrawingAnalysisResult | null
+  userNetWeightG?: number | null
 }
 
 interface MatEdit {
@@ -194,7 +195,7 @@ function buildInstructions(
 // ─── Main component ────────────────────────────────────────────────────────────
 export default function CostBreakdownDetail({
   estimate, lotSize, marginPct = 16, onRegenerate, isRegenerating = false,
-  quotationId, drawingAnalysis,
+  quotationId, drawingAnalysis, userNetWeightG,
 }: Props) {
   const matBreaks: AIMaterialBreakdown[] = estimate.material_breakdowns ?? []
   const steps: AICycleTimeStep[]         = estimate.cycle_time_steps    ?? []
@@ -428,6 +429,7 @@ export default function CostBreakdownDetail({
         weightCalc={estimate.weight_calc}
         drawingAnalysis={drawingAnalysis}
         materialBreakdowns={matBreaks}
+        userNetWeightG={userNetWeightG}
       />
 
       {/* ── MANUFACTURING ── */}

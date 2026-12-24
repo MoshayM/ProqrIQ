@@ -283,6 +283,21 @@ router.get('/:id', requireAuth, async (req: Request, res: Response) => {
     const assums = await db.select().from(assumptions).where(eq(assumptions.quotation_id, quote.id))
     const ve = await db.select().from(valueEngineering).where(eq(valueEngineering.quotation_id, quote.id))
 
+    // Parse ai_reasoning_json — it stores reasoning text + weight_calc + feasibility_checks
+    let weight_calc: unknown = null
+    let feasibility_checks: unknown[] = []
+    let ai_reasoning = ''
+    if (quote.ai_reasoning_json) {
+      try {
+        const parsed = JSON.parse(quote.ai_reasoning_json as string)
+        weight_calc        = parsed.weight_calc        ?? null
+        feasibility_checks = parsed.feasibility_checks ?? []
+        ai_reasoning       = parsed.reasoning          ?? (quote.ai_reasoning_json as string)
+      } catch {
+        ai_reasoning = quote.ai_reasoning_json as string
+      }
+    }
+
     const result: any = {
       ...quote,
       cost_eur: quote.overall_cost_eur,   // alias used by QuoteDetail component
@@ -292,6 +307,9 @@ router.get('/:id', requireAuth, async (req: Request, res: Response) => {
       material_breakdowns: materials,
       assumptions: assums,
       value_engineering: ve,
+      weight_calc,
+      feasibility_checks,
+      ai_reasoning,
     }
 
     // If assembly, include components

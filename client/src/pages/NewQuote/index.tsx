@@ -99,8 +99,10 @@ function NewQuoteInner() {
             final_price_eur:     quote.final_price_eur ?? 0,
             one_time_cost_eur:   quote.one_time_cost_eur ?? 0,
             routing_path:        quote.routing_path ?? '',
-            ai_reasoning:        quote.ai_reasoning_json ?? '',
+            ai_reasoning:        (quote as any).ai_reasoning ?? quote.ai_reasoning_json ?? '',
             clarification_questions: null,
+            weight_calc:         (quote as any).weight_calc         ?? null,
+            feasibility_checks:  (quote as any).feasibility_checks  ?? [],
             cost_lines: (quote.cost_lines as any[]).map((l: any) => ({
               category:    l.category,
               label:       l.sub_item,

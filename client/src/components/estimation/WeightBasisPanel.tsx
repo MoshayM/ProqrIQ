@@ -6,6 +6,8 @@ interface Props {
   weightCalc?: AIWeightCalc | null
   drawingAnalysis?: DrawingAnalysisResult | null
   materialBreakdowns?: AIMaterialBreakdown[]
+  /** net_weight_g the user entered in Step 2 — used to show "User confirmed" badge */
+  userNetWeightG?: number | null
 }
 
 // Standard material densities (g/cm³)
@@ -112,7 +114,7 @@ function fmt(n: number | null | undefined, dp = 2): string {
   return n.toFixed(dp)
 }
 
-export function WeightBasisPanel({ weightCalc, drawingAnalysis, materialBreakdowns }: Props) {
+export function WeightBasisPanel({ weightCalc, drawingAnalysis, materialBreakdowns, userNetWeightG }: Props) {
   const [open, setOpen] = React.useState(false)
 
   const wc = weightCalc
@@ -121,6 +123,14 @@ export function WeightBasisPanel({ weightCalc, drawingAnalysis, materialBreakdow
   if (!wc) return null
 
   const isClientDerived = !weightCalc
+
+  // Detect whether the displayed weight came from user's Step 2 manual entry
+  const isUserConfirmed = !isClientDerived && (
+    // AI preserved the method as confirmed/user
+    (wc.method?.toLowerCase().includes('confirm') || wc.method?.toLowerCase().includes('user')) ||
+    // net weight matches what user entered in Step 2 (within 1g)
+    (userNetWeightG != null && wc.net_weight_g != null && Math.abs(wc.net_weight_g - userNetWeightG) < 1)
+  )
 
   return (
     <div className="border-t border-[#e5e8ef]">
@@ -137,6 +147,16 @@ export function WeightBasisPanel({ weightCalc, drawingAnalysis, materialBreakdow
           <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-semibold">
             mass = volume × density
           </span>
+          {isUserConfirmed && (
+            <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 font-semibold">
+              ✓ User confirmed
+            </span>
+          )}
+          {!isUserConfirmed && !isClientDerived && (
+            <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 font-semibold">
+              AI derived
+            </span>
+          )}
           {isClientDerived && (
             <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-semibold">
               estimated from drawing dims

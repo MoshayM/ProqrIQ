@@ -730,6 +730,7 @@ export default function Step4() {
           isRegenerating={isRegenerating}
           quotationId={context.quotationId ?? undefined}
           drawingAnalysis={context.drawingAnalysis ?? null}
+          userNetWeightG={context.drawingAnalysis?.net_weight_g ?? null}
           onRegenerate={async (instructions) => {
             if (!context.quotationId) return
             setIsRegenerating(true)
