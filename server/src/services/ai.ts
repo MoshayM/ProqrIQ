@@ -414,7 +414,7 @@ ${kbEntriesText}
 5 = Engineered assumption / AI estimate
 
 ═══ INSTRUCTIONS ═══
-1. Estimate costs for ALL relevant categories: material, manufacturing (per process step), special_direct, overheads.
+1. Estimate costs for ALL relevant categories: material, manufacturing (per process step), special_direct (logistics, packaging, surface treatment, miscellaneous direct costs), overheads.
 2. DO NOT apply margin — margin is applied externally at the assembly level.
 3. Every cost_line, cycle_time_step, and material_breakdown MUST have source_tier (integer 1–5).
 4. CONFIDENCE RULES:

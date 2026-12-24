@@ -146,6 +146,75 @@ function ConfirmModal({ title, description, confirmLabel, confirmVariant, onConf
   )
 }
 
+function ApproveModal({ finalPrice, onConfirm, onCancel, loading }: {
+  finalPrice: number | null
+  onConfirm: (notes: string, adjusted_price_eur?: number | null) => void
+  onCancel: () => void
+  loading: boolean
+}) {
+  const [notes, setNotes] = useState('')
+  const [adjustedPrice, setAdjustedPrice] = useState('')
+  const parsedAdjusted = adjustedPrice.trim() !== '' ? parseFloat(adjustedPrice) : null
+  return (
+    <motion.div
+      initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      className="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95, y: 8 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        exit={{ opacity: 0, scale: 0.95 }}
+        transition={{ type: 'spring', stiffness: 400, damping: 30 }}
+        className="bg-white rounded-2xl p-6 max-w-md w-full shadow-2xl"
+      >
+        <h2 className="text-lg font-semibold text-[#0f1729] mb-1">Approve Quote</h2>
+        <p className="text-sm text-[#9aa3b2] mb-4">This quote will be marked as approved and the team notified.</p>
+
+        <div className="mb-4 p-3 bg-[#f8f9fc] rounded-xl border border-[#e5e8ef]">
+          <p className="text-xs text-[#9aa3b2] font-medium mb-1">Strategic Price Adjustment</p>
+          <p className="text-xs text-[#9aa3b2] mb-2">
+            Current final price: <span className="font-mono font-semibold text-[#0f1729]">
+              {finalPrice != null ? new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(finalPrice) : '—'}
+            </span>. Leave blank to keep.
+          </p>
+          <input
+            type="number"
+            step="0.01"
+            min="0"
+            value={adjustedPrice}
+            onChange={e => setAdjustedPrice(e.target.value)}
+            placeholder="e.g. 95.00 (optional)"
+            className="w-full border border-[#e5e8ef] rounded-lg px-3 py-2 text-sm text-[#0f1729] font-mono focus:outline-none focus:ring-2 focus:ring-navy placeholder:text-[#9aa3b2]"
+          />
+          {parsedAdjusted != null && !isNaN(parsedAdjusted) && (
+            <p className="text-xs text-emerald-600 mt-1 font-medium">
+              Will set final price to €{parsedAdjusted.toFixed(2)}
+            </p>
+          )}
+        </div>
+
+        <textarea
+          value={notes}
+          onChange={e => setNotes(e.target.value)}
+          placeholder="Approval notes (optional)"
+          rows={2}
+          className="w-full border border-[#e5e8ef] rounded-xl px-3 py-2 text-sm text-[#0f1729] focus:outline-none focus:ring-2 focus:ring-navy resize-none mb-4 placeholder:text-[#9aa3b2]"
+        />
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onCancel} disabled={loading}>Cancel</Button>
+          <Button
+            className="bg-emerald-600 hover:bg-emerald-700 text-white border-none"
+            loading={loading}
+            onClick={() => onConfirm(notes, parsedAdjusted != null && !isNaN(parsedAdjusted) ? parsedAdjusted : null)}
+          >
+            Approve
+          </Button>
+        </div>
+      </motion.div>
+    </motion.div>
+  )
+}
+
 // ─── Loading skeleton ─────────────────────────────────────────────────────────
 
 function QuoteDetailSkeleton() {
@@ -206,7 +275,8 @@ export default function QuoteDetail() {
   })
 
   const approveMut = useMutation({
-    mutationFn: ({ notes }: { notes: string }) => api.quotes.approve(id!, { notes }),
+    mutationFn: ({ notes, adjusted_price_eur }: { notes: string; adjusted_price_eur?: number | null }) =>
+      api.quotes.approve(id!, { notes, adjusted_price_eur }),
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: ['quote', id] })
       const prev = queryClient.getQueryData<Quotation>(['quote', id])
@@ -281,8 +351,8 @@ export default function QuoteDetail() {
     finally { setIsSubmitting(false) }
   }
 
-  function handleApproveConfirm(notes: string) {
-    approveMut.mutate({ notes })
+  function handleApproveConfirm(notes: string, adjusted_price_eur?: number | null) {
+    approveMut.mutate({ notes, adjusted_price_eur })
   }
 
   function handleRejectConfirm(notes: string) {
@@ -527,8 +597,15 @@ export default function QuoteDetail() {
             </Button>
           )}
           {quotation?.ceo_approved && (
-            <Button variant="ghost" size="sm" onClick={handleShare} loading={isSharing} iconLeft={!isSharing ? <Share2 className="h-4 w-4" /> : undefined}>
-              Share
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleShare}
+              loading={isSharing}
+              iconLeft={!isSharing ? <Share2 className="h-4 w-4" /> : undefined}
+              title="Generate a shareable client link (valid 30 days)"
+            >
+              Send to Client
             </Button>
           )}
           <Button variant="ghost" size="sm" onClick={handleCreatePortal} loading={isCreatingPortal} iconLeft={!isCreatingPortal ? <Link2 className="h-4 w-4" /> : undefined} title="Generate a supplier portal link">
@@ -556,7 +633,7 @@ export default function QuoteDetail() {
       {shareLink && (
         <div className="flex items-center gap-3 px-4 py-3 bg-green-50 border border-green-200 rounded-xl text-sm">
           <Share2 className="w-4 h-4 text-green-600 flex-shrink-0" />
-          <span className="text-green-700 font-medium">Share link ready · valid 30 days</span>
+          <span className="text-green-700 font-medium">Client share link ready · valid 30 days</span>
           <code className="flex-1 truncate text-xs font-mono text-green-700 bg-green-100 px-2 py-1 rounded">{shareLink}</code>
           <button onClick={copyShareLink} className="flex items-center gap-1 text-xs font-medium text-green-700 hover:text-green-900 flex-shrink-0">
             <Copy className="w-3.5 h-3.5" /> Copy
@@ -647,10 +724,11 @@ export default function QuoteDetail() {
       {/* Modals */}
       <AnimatePresence>
         {showApproveModal && (
-          <ConfirmModal
-            title="Approve Quote" description="This quote will be marked as approved."
-            confirmLabel="Approve" confirmVariant="primary"
-            onConfirm={handleApproveConfirm} onCancel={() => setShowApproveModal(false)} loading={approveMut.isPending}
+          <ApproveModal
+            finalPrice={quotation?.final_price_eur ?? null}
+            onConfirm={handleApproveConfirm}
+            onCancel={() => setShowApproveModal(false)}
+            loading={approveMut.isPending}
           />
         )}
         {showRejectModal && (

@@ -523,12 +523,14 @@ router.post('/:id/approve', requireAuth, requireRole(['ceo', 'admin', 'developer
     const now = new Date().toISOString()
     const userId = (req as any).user.id
     const notes = req.body?.notes ?? null
+    const adjustedPrice = req.body?.adjusted_price_eur != null ? Number(req.body.adjusted_price_eur) : null
 
     await db.update(quotations).set({
       ceo_approved: true,
       status: 'approved',
       approved_at: now,
       ceo_notes: notes,
+      ...(adjustedPrice != null ? { final_price_eur: adjustedPrice } : {}),
       updated_at: now,
     }).where(eq(quotations.id, req.params.id))
 
@@ -557,7 +559,7 @@ router.post('/:id/approve', requireAuth, requireRole(['ceo', 'admin', 'developer
       action: 'UPDATE',
       entity_type: 'quotations',
       entity_id: req.params.id,
-      details: JSON.stringify({ action: 'approve', notes }),
+      details: JSON.stringify({ action: 'approve', notes, adjusted_price_eur: adjustedPrice }),
       created_at: now,
     })
 
