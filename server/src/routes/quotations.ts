@@ -283,33 +283,68 @@ router.get('/:id', requireAuth, async (req: Request, res: Response) => {
     const assums = await db.select().from(assumptions).where(eq(assumptions.quotation_id, quote.id))
     const ve = await db.select().from(valueEngineering).where(eq(valueEngineering.quotation_id, quote.id))
 
-    // Parse ai_reasoning_json — it stores reasoning text + weight_calc + feasibility_checks
+    // Parse ai_reasoning_json — it stores reasoning text + weight_calc + feasibility_checks + overhead_detail
     let weight_calc: unknown = null
     let feasibility_checks: unknown[] = []
     let ai_reasoning = ''
+    let overhead_detail: unknown = null
     if (quote.ai_reasoning_json) {
       try {
         const parsed = JSON.parse(quote.ai_reasoning_json as string)
-        weight_calc        = parsed.weight_calc        ?? null
+        weight_calc      = parsed.weight_calc      ?? null
         feasibility_checks = parsed.feasibility_checks ?? []
-        ai_reasoning       = parsed.reasoning          ?? (quote.ai_reasoning_json as string)
+        ai_reasoning     = parsed.reasoning        ?? (quote.ai_reasoning_json as string)
+        overhead_detail  = parsed.overhead_detail  ?? null
       } catch {
         ai_reasoning = quote.ai_reasoning_json as string
       }
     }
 
+    // Normalize cycle_time_steps — map DB column names → AI response field names
+    // so CostBreakdownDetail reads the correct rates/times without fallback to 0.
+    const normalizedSteps = steps.map(s => ({
+      ...s,
+      cycle_time_sec:      s.machine_cycle_time_min != null ? s.machine_cycle_time_min * 60 : null,
+      setup_time_min:      (s as any).machine_setup_time_min ?? null,
+      machine_rate_eur_hr: (s as any).machine_rate_per_hr    ?? null,
+      labour_rate_eur_hr:  (s as any).labour_rate_per_hr     ?? null,
+      machine_cost_eur:    (s as any).machine_cost_per_part  ?? null,
+      labour_cost_eur:     (s as any).labour_cost_per_part   ?? null,
+    }))
+
+    // Normalize material_breakdowns — map DB column names → AI response field names
+    const normalizedMaterials = materials.map(m => ({
+      ...m,
+      quantity_kg:    (m as any).weight_per_part_kg ?? null,
+      scrap_pct:      (m as any).scrap_factor != null
+                        ? parseFloat((((m as any).scrap_factor - 1) * 100).toFixed(2))
+                        : null,
+      total_cost_eur: (m as any).cost_per_part_eur  ?? null,
+      material_grade: (m as any).grade              ?? null,
+      source_ref:     (m as any).source_label       ?? null,
+    }))
+
+    // Normalize cost_lines — map DB column names → AI response field names
+    const normalizedLines = lines.map(l => ({
+      ...l,
+      value_eur:  (l as any).cost_eur      ?? null,
+      label:      (l as any).sub_item      ?? null,
+      source_ref: (l as any).source_label  ?? null,
+    }))
+
     const result: any = {
       ...quote,
       cost_eur: quote.overall_cost_eur,   // alias used by QuoteDetail component
       rollup_json: quote.rollup_json ? JSON.parse(quote.rollup_json as string) : null,
-      cost_lines: lines,
-      cycle_time_steps: steps,
-      material_breakdowns: materials,
-      assumptions: assums,
+      cost_lines:          normalizedLines,
+      cycle_time_steps:    normalizedSteps,
+      material_breakdowns: normalizedMaterials,
+      assumptions:  assums,
       value_engineering: ve,
       weight_calc,
       feasibility_checks,
       ai_reasoning,
+      overhead_detail,
       costing_overrides: quote.costing_overrides_json
         ? (() => { try { return JSON.parse(quote.costing_overrides_json as string) } catch { return null } })()
         : null,

@@ -685,6 +685,7 @@ async function persistCostEstimate(
         reasoning:         aiResult.ai_reasoning,
         weight_calc:       (aiResult as CostEstimateResult).weight_calc      ?? null,
         feasibility_checks:(aiResult as CostEstimateResult).feasibility_checks ?? [],
+        overhead_detail:   aiResult.overhead_detail ?? null,
       }),
       margin_applied: false, // margin not applied yet
       updated_at: new Date().toISOString(),

@@ -147,6 +147,7 @@ function NewQuoteInner() {
             })),
             assumptions:         quote.assumptions         ?? [],
             value_engineering:   quote.value_engineering   ?? [],
+            overhead_detail:     (quote as any).overhead_detail ?? null,
           })
 
           // Load saved manual costing overrides if present

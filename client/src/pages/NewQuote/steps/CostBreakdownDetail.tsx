@@ -316,28 +316,30 @@ export default function CostBreakdownDetail({
     const ctHr     = s.cycle_time_min / 60
     const machCost = s.machine_rate_eur_hr * ctHr
     const labCost  = s.labour_rate_eur_hr  * ctHr
-    const setupCost = lotSize > 0
-      ? (s.machine_rate_eur_hr + s.labour_rate_eur_hr) * (s.setup_time_min / 60) / lotSize
-      : 0
-    return { machCost, labCost, setupCost, toolCost: s.tooling_cost_eur, total: machCost + labCost + setupCost + s.tooling_cost_eur }
+    // Setup is captured by the AI as a separate Tooling NRE cost_line; not added per-step
+    return { machCost, labCost, toolCost: s.tooling_cost_eur, total: machCost + labCost + s.tooling_cost_eur }
   })
   const mfgTotal = stepCalcs.reduce((a, s) => a + s.total, 0)
 
-  const sdLines = (estimate.cost_lines ?? []).filter(l => l.category === 'special_direct' && !l.is_one_time)
-  const sdTotal = sdLines.reduce((a, l) => a + l.value_eur, 0)
+  const sdLines = (estimate.cost_lines ?? []).filter(l =>
+    l.category === 'special_direct' && !l.is_one_time
+  )
+  const sdTotal = sdLines.reduce((a, l) => a + (l.value_eur ?? (l as any).cost_eur ?? 0), 0)
 
-  const ohBase     = oh?.base_cost_eur ?? mfgTotal
-  const ohAmount   = ohBase * ohEdit.overhead_pct / 100
-  const burdenAmt  = ohBase * ohEdit.burden_pct   / 100
-  const qcAmt      = ohBase * ohEdit.qc_pct       / 100
-  const ohTotal    = ohAmount + burdenAmt + qcAmt
+  // Always use live mfgTotal as overhead base so overhead updates as user edits steps
+  const ohBase    = mfgTotal
+  const ohAmount  = ohBase * ohEdit.overhead_pct / 100
+  const burdenAmt = ohBase * ohEdit.burden_pct   / 100
+  const qcAmt     = ohBase * ohEdit.qc_pct       / 100
+  const ohTotal   = ohAmount + burdenAmt + qcAmt
 
   const directTotal  = matTotal + mfgTotal + sdTotal + ohTotal
   const marginAmount = directTotal * marginPct / 100
   const finalPrice   = directTotal + marginAmount
 
   const aiTotal = estimate.overall_cost_eur ?? 0
-  const delta   = finalPrice - aiTotal
+  // Compare pre-margin directTotal to AI pre-margin total (apples-to-apples)
+  const delta   = directTotal - aiTotal
 
   const hasMat = matBreaks.length > 0
   const hasMfg = steps.length > 0
@@ -397,7 +399,7 @@ export default function CostBreakdownDetail({
             Click any <span className="border-b border-dashed border-blue-300">underlined value</span> to edit — totals recalculate instantly
           </p>
         </div>
-        {/* Delta vs AI total + Save button */}
+        {/* Direct cost vs AI + Save button */}
         <div className="flex-shrink-0 flex flex-col items-end gap-2">
           {aiTotal > 0 && (
             <div className={cn(
@@ -405,9 +407,9 @@ export default function CostBreakdownDetail({
               Math.abs(delta) < 0.5 ? 'bg-white/10 text-blue-100' :
               delta > 0 ? 'bg-orange-900/50 text-orange-200' : 'bg-green-900/40 text-green-200',
             )}>
-              <div className="font-mono font-bold text-sm">€{f2(finalPrice)}</div>
+              <div className="font-mono font-bold text-sm">€{f2(directTotal)}</div>
               <div className="text-[10px] mt-0.5">
-                {Math.abs(delta) < 0.5 ? '≈ AI estimate' : `${delta > 0 ? '▲ +' : '▼ '}€${f2(delta)} vs AI`}
+                {Math.abs(delta) < 0.5 ? '= AI estimate ✓' : `${delta > 0 ? '▲ +' : '▼ '}€${f2(Math.abs(delta))} vs AI`}
               </div>
             </div>
           )}
@@ -623,11 +625,6 @@ export default function CostBreakdownDetail({
                             result={`€${f2(c.labCost)}`}
                           />
                           <FormulaRow
-                            label={`Setup ÷ ${lotSize} pcs`}
-                            formula={`(€${fR(e.machine_rate_eur_hr)}+€${fR(e.labour_rate_eur_hr)}) × ${f2(e.setup_time_min)}min÷60÷${lotSize}`}
-                            result={`€${f2(c.setupCost)}`}
-                          />
-                          <FormulaRow
                             label="Tooling"
                             formula="per part amortised"
                             result={`€${f2(c.toolCost)}`}
@@ -768,12 +765,14 @@ export default function CostBreakdownDetail({
             <span className="text-sm font-bold text-[#1e2d4e]">Final price (with margin)</span>
             <span className="font-mono font-bold text-[#e85c1a] text-base">€{f2(finalPrice)}</span>
           </div>
-          {aiTotal > 0 && Math.abs(delta) > 0.5 && (
+          {aiTotal > 0 && (
             <p className={cn(
               'text-[11px] font-mono text-center pt-0.5',
-              delta > 0 ? 'text-orange-600' : 'text-green-600',
+              Math.abs(delta) < 0.5 ? 'text-green-600' : delta > 0 ? 'text-orange-600' : 'text-blue-600',
             )}>
-              {delta > 0 ? '▲ +' : '▼ '}€{f2(Math.abs(delta))} vs AI estimate (€{f2(aiTotal)})
+              {Math.abs(delta) < 0.5
+                ? `✓ Direct cost matches AI estimate (€${f2(aiTotal)})`
+                : `${delta > 0 ? '▲ +' : '▼ '}€${f2(Math.abs(delta))} vs AI estimate (€${f2(aiTotal)})`}
             </p>
           )}
         </div>
