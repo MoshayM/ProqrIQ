@@ -1210,4 +1210,17 @@ router.put('/:id/costing', requireAuth, requireRole(['engineer', 'admin', 'devel
   }
 })
 
+// DELETE /quotations/:id/costing — remove manual overrides, revert to AI estimate
+router.delete('/:id/costing', requireAuth, requireRole(['engineer', 'admin', 'developer', 'cost_analyst']), async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params
+    const [quote] = await db.select().from(quotations).where(eq(quotations.id, id))
+    if (!quote) return res.status(404).json({ success: false, error: 'Quotation not found' })
+    await db.update(quotations).set({ costing_overrides_json: null, updated_at: new Date().toISOString() }).where(eq(quotations.id, id))
+    return res.json({ success: true })
+  } catch (err) {
+    return res.status(500).json({ success: false, error: 'Internal server error' })
+  }
+})
+
 export { router }

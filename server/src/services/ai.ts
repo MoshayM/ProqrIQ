@@ -578,6 +578,29 @@ async function persistCostEstimate(
     }
   }
 
+  // Manufacturing reconciliation: scale cycle_time_sec in each step so that
+  // sum(rate × ct_hr) matches the manufacturing cost_lines total.
+  // The AI often uses a "pure machining" time internally for machine_cost_eur
+  // that is shorter than the full cycle_time_sec it also reports, causing
+  // CostBreakdownDetail's formula to produce a larger total than cost_lines show.
+  const aiMfgLines = (aiResult.cost_lines ?? []).filter(l => l.category === 'manufacturing' && !l.is_one_time)
+  const aiMfgTotal = aiMfgLines.reduce((s, l) => s + l.value_eur, 0)
+  if (aiMfgTotal > 0) {
+    const computedMfgTotal = (aiResult.cycle_time_steps ?? []).reduce((s, step) => {
+      const rate = (step.machine_rate_eur_hr ?? 0) + (step.labour_rate_eur_hr ?? 0)
+      const ctHr = step.cycle_time_sec != null ? step.cycle_time_sec / 3600 : 0
+      return s + rate * ctHr
+    }, 0)
+    if (computedMfgTotal > 0.01 && Math.abs(computedMfgTotal - aiMfgTotal) > 0.05) {
+      const ratio = aiMfgTotal / computedMfgTotal
+      for (const step of (aiResult.cycle_time_steps ?? [])) {
+        if (step.cycle_time_sec != null) {
+          step.cycle_time_sec = parseFloat((step.cycle_time_sec * ratio).toFixed(2))
+        }
+      }
+    }
+  }
+
   // Recompute overall cost from adjusted lines so the hero total matches the detail sum
   const nonOnetime = (aiResult.cost_lines ?? []).filter(l => !l.is_one_time)
   if (nonOnetime.length > 0) {
