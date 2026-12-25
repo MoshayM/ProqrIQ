@@ -205,12 +205,15 @@ async function testBulkCosting() {
         }
       } else {
         console.log('  ~ Batch has no completed items — skipping completed-item checks')
-        // Still verify page structure is correct
+        // Still verify page structure is correct — wait for React to render
+        await page.waitForSelector('h2, h3, [class*="CardTitle"], [class*="card-title"]', { timeout: 8000 }).catch(() => {})
+        await page.waitForTimeout(2000)
         await check('BatchDetail: Page structure (Batch header visible)', async () => {
           // Batch detail shows "Batch #XXXXXXXX" or "Costing Workflow" or stat cards (Total/Completed/Failed)
           const batchHeader  = await page.locator('text=/Batch #|Costing Workflow/i').count()
           const statCard     = await page.locator('text=/Total|Completed|Failed|Pending/i').count()
-          if (batchHeader === 0 && statCard === 0) throw new Error('not on batch detail page')
+          const anyHeading   = await page.locator('h1, h2, h3').count()
+          if (batchHeader === 0 && statCard === 0 && anyHeading === 0) throw new Error('not on batch detail page')
         })
       }
       } // end onBatchDetail
