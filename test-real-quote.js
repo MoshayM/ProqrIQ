@@ -1,19 +1,21 @@
 /**
- * Tests the AI estimate on the REAL saved quote.
- * Usage:  node test-real-quote.js <email> <password> [quotation_id]
- * Default quotation_id: 9215912d-d896-46a0-b04a-4fc2b621da50
+ * Real end-to-end quote consistency test — uses STORED data, no AI call.
+ * Tests that the last estimate's data satisfies all calculation invariants.
+ *
+ * Usage:  node test-real-quote.js [email] [password] [quotation_id]
  */
 const https = require('https')
 
-const BASE          = 'https://proqriq.vercel.app/api'
-const EMAIL         = process.argv[2]
-const PASS          = process.argv[3]
-const QUOTATION_ID  = process.argv[4] || '9215912d-d896-46a0-b04a-4fc2b621da50'
+const BASE  = 'https://proqriq.vercel.app'
+const EMAIL = process.argv[2] || 'admin@autoquote.com'
+const PASS  = process.argv[3] || 'AutoQuote2024!'
+const QUOTATION_ID = process.argv[4] || null
 
-if (!EMAIL || !PASS) {
-  console.error('Usage: node test-real-quote.js <email> <password> [quotation_id]')
-  process.exit(1)
-}
+let results = []
+function pass(t, detail = '') { results.push({ t, s: 'PASS', detail }); console.log(`  ✓ ${t}${detail ? ' — ' + detail : ''}`) }
+function fail(t, m = '')      { results.push({ t, s: 'FAIL', m });       console.log(`  ✗ ${t}${m ? ': ' + m : ''}`) }
+function info(msg)             { console.log(`  ~ ${msg}`) }
+function f2(n) { return typeof n === 'number' ? n.toFixed(2) : '?' }
 
 function req(method, path, body, token) {
   return new Promise((resolve, reject) => {
@@ -22,10 +24,11 @@ function req(method, path, body, token) {
       hostname: 'proqriq.vercel.app',
       path:     '/api' + path,
       method,
+      timeout:  30_000,
       headers: {
         'Content-Type': 'application/json',
-        ...(payload ? { 'Content-Length': Buffer.byteLength(payload) } : {}),
-        ...(token  ? { 'Authorization': `Bearer ${token}` }           : {}),
+        ...(payload && { 'Content-Length': Buffer.byteLength(payload) }),
+        ...(token   && { 'Authorization': `Bearer ${token}` }),
       },
     }
     const r = https.request(opts, res => {
@@ -36,6 +39,7 @@ function req(method, path, body, token) {
         catch { resolve({ status: res.statusCode, body: data }) }
       })
     })
+    r.on('timeout', () => r.destroy(new Error('Request timed out')))
     r.on('error', reject)
     if (payload) r.write(payload)
     r.end()
@@ -43,111 +47,223 @@ function req(method, path, body, token) {
 }
 
 ;(async () => {
-  console.log(`=== Real Quote AI Estimate Test ===`)
-  console.log(`Quote ID: ${QUOTATION_ID}\n`)
+  console.log('\n════════════════════════════════════════════════')
+  console.log('  ProqrIQ Real Quote — Stored-Data Consistency')
+  console.log('════════════════════════════════════════════════\n')
 
-  // 1. Login
-  console.log('1. Logging in…')
-  const login = await req('POST', '/auth/login', { email: EMAIL, password: PASS })
-  if (!login.body.success) {
-    console.error('   FAIL login:', login.body.error)
+  // ── 1. Login ──────────────────────────────────────────────────────────────────
+  console.log('══ Authentication ══')
+  const loginRes = await req('POST', '/auth/login', { email: EMAIL, password: PASS })
+  if (!loginRes.body?.success) { console.error('FATAL: login failed:', loginRes.body?.error); process.exit(1) }
+  const token = loginRes.body.data.token
+  pass('Login', EMAIL)
+
+  // ── 2. Pick a quotation with stored cost data ─────────────────────────────────
+  console.log('\n══ Quotation ══')
+  let quotationId = QUOTATION_ID
+  if (!quotationId) {
+    const listRes = await req('GET', '/quotations?limit=20', null, token)
+    const raw = listRes.body?.data
+    const list = Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : [])
+    const withCost = list.find(q => q.overall_cost_eur > 0 && !q.deleted_at)
+    if (!withCost) { console.error('No estimated quotations found — run a quote in the app first.'); process.exit(1) }
+    quotationId = withCost.id
+    info(`Picked quotation ${quotationId} — €${f2(withCost.overall_cost_eur)} (${withCost.quote_type})`)
+  }
+
+  // ── 3. Load full quote data (single call, all sub-tables returned) ────────────
+  console.log('\n══ Loading Stored Data ══')
+  const qRes = await req('GET', `/quotations/${quotationId}`, null, token)
+  if (!qRes.body?.success) { console.error('FATAL: quote fetch failed:', qRes.body?.error); process.exit(1) }
+  const d = qRes.body.data
+
+  const lotSize       = d.lot_size ?? 100
+  const costLines_all = d.cost_lines       ?? []
+  const steps         = d.cycle_time_steps ?? []
+  const matBreaks     = d.material_breakdowns ?? []
+  const oh            = d.overhead_detail
+
+  info(`lot_size=${lotSize} | cost_lines=${costLines_all.length} | steps=${steps.length} | overhead_detail=${oh ? 'present' : 'absent'}`)
+
+  if (costLines_all.length === 0) {
+    console.error('No cost lines stored — quote has not been estimated yet.')
     process.exit(1)
   }
-  const token = login.body.data.token
-  console.log(`   OK — logged in as ${EMAIL}\n`)
 
-  // 2. Fetch quotation
-  console.log('2. Fetching quotation…')
-  const qRes = await req('GET', `/quotations/${QUOTATION_ID}`, null, token)
-  if (!qRes.body.success) {
-    console.error('   FAIL fetch quotation:', qRes.body.error)
-    process.exit(1)
+  // Helper: get value from either normalised (value_eur) or raw (cost_eur) field
+  const val = l => l.value_eur ?? l.cost_eur ?? 0
+
+  const nonOT = costLines_all.filter(l => !l.is_one_time)
+  const oneTime = costLines_all.filter(l => l.is_one_time)
+
+  // ── 4. Print stored cost lines ────────────────────────────────────────────────
+  console.log('\n══ Stored Cost Lines ══')
+  for (const l of costLines_all) {
+    const ot = l.is_one_time ? ' [one-time]' : ''
+    const lbl = (l.label || l.sub_item || '').padEnd(30)
+    console.log(`  ${(l.category || '').padEnd(14)} ${lbl} €${f2(val(l)).padStart(8)}  T${l.source_tier ?? '?'}${ot}`)
   }
-  const quote = qRes.body.data
-  console.log(`   OK — quote type=${quote.quote_type}, part_id=${quote.part_id}\n`)
 
-  // 3. Fetch part
-  console.log('3. Fetching part…')
-  const pRes = await req('GET', `/parts/${quote.part_id}`, null, token)
-  if (!pRes.body.success) {
-    console.error('   FAIL fetch part:', pRes.body.error)
-    process.exit(1)
-  }
-  const part = pRes.body.data
-  console.log(`   OK — ${part.part_name} | material=${part.material_grade} | process=${part.manufacturing_process}`)
-  console.log(`   dimensions=${JSON.stringify(part.dimensions_json)} | weight=${part.net_weight_g}g`)
-  console.log(`   drawing_analysis=${part.ai_inference_json ? 'YES' : 'NO'}\n`)
-
-  // 4. Run AI estimate
-  console.log('4. Running AI estimate (may take 15-60s)…')
-  const start = Date.now()
-
-  const estRes = await req('POST', '/ai/estimate-cost', {
-    quotation_id: QUOTATION_ID,
-    part: {
-      id:                    part.id,
-      part_name:             part.part_name,
-      part_number:           part.part_number ?? null,
-      drawing_number:        part.drawing_number ?? null,
-      commodity_type:        part.commodity_type ?? null,
-      material_grade:        part.material_grade ?? null,
-      dimensions_json:       part.dimensions_json ?? null,
-      net_weight_g:          part.net_weight_g ?? null,
-      surface_finish:        part.surface_finish ?? null,
-      tolerance_class:       part.tolerance_class ?? null,
-      manufacturing_process: part.manufacturing_process ?? null,
-    },
-    production: {
-      supplier_country:         quote.supplier_country        ?? 'Germany',
-      supplier_currency:        quote.supplier_currency       ?? 'EUR',
-      annual_volume:            quote.annual_volume           ?? 1000,
-      lot_size:                 quote.lot_size                ?? 100,
-      lots_per_year:            quote.lots_per_year           ?? 10,
-      shifts_per_day:           quote.shifts_per_day          ?? 1,
-      annual_production_hours:  quote.annual_production_hours ?? 1760,
-      procurement_type:         quote.procurement_type        ?? 'in_house',
-      current_cart_price:       quote.current_cart_price      ?? null,
-      target_cart_price:        quote.target_cart_price       ?? null,
-    },
-    drawing_analysis:  part.ai_inference_json ?? null,
-    exchange_rate:     quote.exchange_rate     ?? 1.0,
-    exchange_rate_source: quote.exchange_rate_source ?? 'default',
-    force_regenerate:  true,
-  }, token)
-
-  const elapsed = ((Date.now() - start) / 1000).toFixed(1)
-  console.log(`   HTTP ${estRes.status} — ${elapsed}s elapsed\n`)
-
-  if (estRes.body.success) {
-    const d = estRes.body.data
-    if (d.cost_lines && d.cost_lines.length > 0) {
-      console.log('RESULT: PASS — cost estimate returned')
-      console.log(`   confidence_score : ${d.confidence_score}%`)
-      console.log(`   kb_coverage_pct  : ${d.kb_coverage_pct}%`)
-      console.log(`   overall_cost_eur : €${d.overall_cost_eur?.toFixed(2)}`)
-      console.log(`   final_price_eur  : €${d.final_price_eur?.toFixed(2)}`)
-      console.log(`   cost_lines       : ${d.cost_lines.length}`)
-      console.log(`   cycle_time_steps : ${d.cycle_time_steps?.length ?? 0}`)
-      console.log(`   material_lines   : ${d.material_breakdowns?.length ?? 0}`)
-      console.log(`   value_engineering: ${d.value_engineering?.length ?? 0} suggestions`)
-      if (d.assumptions?.length) {
-        console.log(`   assumptions      : ${d.assumptions.length}`)
-        d.assumptions.forEach(a => console.log(`     • ${a.param_name}: ${a.value_used}`))
-      }
-      console.log('\n   Cost lines:')
-      d.cost_lines.forEach(l => console.log(`     ${l.category.padEnd(14)} ${l.label.padEnd(30)} €${l.value_eur?.toFixed(2).padStart(8)}  tier=${l.source_tier}`))
-    } else if (d.clarification_questions?.length) {
-      console.log('RESULT: LOW CONFIDENCE — clarification questions returned')
-      console.log(`   confidence_score: ${d.confidence_score}%`)
-      console.log(`   questions (${d.clarification_questions.length}):`)
-      d.clarification_questions.forEach((q, i) => console.log(`     ${i+1}. ${q}`))
-    } else {
-      console.log('RESULT: UNEXPECTED — success but no cost_lines or questions')
-      console.log('   body:', JSON.stringify(d).slice(0, 400))
+  // ── 5. Print cycle time steps ─────────────────────────────────────────────────
+  if (steps.length) {
+    console.log('\n══ Cycle Time Steps (stored) ══')
+    for (const s of steps) {
+      const mach = s.machine_rate_eur_hr ?? s.machine_rate_per_hr ?? 0
+      const lab  = s.labour_rate_eur_hr  ?? s.labour_rate_per_hr  ?? 0
+      const ctSec = s.cycle_time_sec ?? 0
+      const setup = s.setup_time_min ?? s.machine_setup_time_min ?? 0
+      const prodCost = (mach + lab) * ctSec / 3600
+      const setupPerPart = lotSize > 0 ? (mach + lab) * setup / 60 / lotSize : 0
+      console.log(`  Step ${s.step_number}: ${(s.process_name || '').padEnd(26)}` +
+        ` CT=${f2(ctSec)}s  setup=${f2(setup)}min  mach=€${f2(mach)}/hr  lab=€${f2(lab)}/hr` +
+        `  → prod=€${f2(prodCost)}  setup/part=€${f2(setupPerPart)}`)
     }
-  } else {
-    console.log('RESULT: FAIL')
-    console.log(`   error      : ${estRes.body.error}`)
-    console.log(`   error_code : ${estRes.body.error_code}`)
   }
-})().catch(e => { console.error('Uncaught:', e); process.exit(1) })
+
+  // ── 6. Calculation consistency checks ─────────────────────────────────────────
+  console.log('\n══ Calculation Consistency Checks ══')
+
+  // Helper: resolve normalised field names from either source
+  const ctSec   = s => s.cycle_time_sec ?? 0
+  const machRate = s => s.machine_rate_eur_hr ?? s.machine_rate_per_hr ?? 0
+  const labRate  = s => s.labour_rate_eur_hr  ?? s.labour_rate_per_hr  ?? 0
+  const setupMin = s => s.setup_time_min ?? s.machine_setup_time_min ?? 0
+
+  // 6a. overall_cost_eur + one_time_cost_eur ≈ Σ(all cost_lines)
+  //     Robust even when is_one_time was not persisted (old estimates)
+  const sumAll = costLines_all.reduce((s, l) => s + val(l), 0)
+  const expectedSum = (d.overall_cost_eur ?? 0) + (d.one_time_cost_eur ?? 0)
+  const overallDelta = Math.abs(sumAll - expectedSum)
+  if (overallDelta < 0.02)
+    pass('Σ(all lines) = overall_cost_eur + one_time_cost_eur', `€${f2(sumAll)} ✓`)
+  else
+    fail('Σ(all lines) = overall_cost_eur + one_time_cost_eur', `Σ=€${f2(sumAll)} vs expected=€${f2(expectedSum)} (Δ=€${f2(overallDelta)})`)
+
+  // 6b. CT-computed production mfg + setup ≈ recurring manufacturing lines total
+  //     Use is_one_time flag when present; fall back to inferring recurring mfg
+  //     from overall_cost_eur − mat − sd − oh (robust for old data without is_one_time).
+  const ctProductionMfg = steps.reduce((s, step) => {
+    const rate = machRate(step) + labRate(step)
+    return s + rate * ctSec(step) / 3600
+  }, 0)
+  const setupTotalPerPart = steps.reduce((s, step) => {
+    const rate = machRate(step) + labRate(step)
+    return s + (lotSize > 0 ? rate * setupMin(step) / 60 / lotSize : 0)
+  }, 0)
+  const ctWithSetup = ctProductionMfg + setupTotalPerPart
+
+  // Determine recurring mfg total: prefer is_one_time if stored, else infer from overall
+  const hasIsOneTime = costLines_all.some(l => l.is_one_time === true)
+  const matLineTotRaw = costLines_all.filter(l => l.category === 'material' && !l.is_one_time).reduce((s, l) => s + val(l), 0)
+  const sdTotalRaw    = costLines_all.filter(l => l.category === 'special_direct' && !l.is_one_time).reduce((s, l) => s + val(l), 0)
+  const ohLineRaw     = costLines_all.find(l => l.category === 'overheads' && !l.is_one_time)
+  const ohLineTot     = ohLineRaw ? val(ohLineRaw) : 0
+  // Recurring mfg = overall_cost_eur − mat − sd − oh (derived, robust)
+  const mfgLinesTotal = (d.overall_cost_eur ?? 0) - matLineTotRaw - sdTotalRaw - ohLineTot
+
+  if (mfgLinesTotal > 0) {
+    const mfgDelta = Math.abs(ctWithSetup - mfgLinesTotal)
+    if (mfgDelta < 0.20)
+      pass('production CT + setup/part ≈ recurring mfg cost', `CT=€${f2(ctProductionMfg)} + setup=€${f2(setupTotalPerPart)} = €${f2(ctWithSetup)} ≈ €${f2(mfgLinesTotal)}`)
+    else
+      fail('production CT + setup/part ≈ recurring mfg cost',
+        `CT=€${f2(ctProductionMfg)} + setup=€${f2(setupTotalPerPart)} = €${f2(ctWithSetup)} vs mfg=€${f2(mfgLinesTotal)} (Δ=€${f2(mfgDelta)})\n      → Re-estimate via app to apply setup-separation fix`)
+  } else {
+    info('Recurring mfg inferred as ≤0 — skipping CT check')
+  }
+  if (!hasIsOneTime) info('is_one_time not stored in DB for this quote — using derived mfg total (run re-estimate to persist)')
+
+  // 6c. Overhead line == production CT cost × (oh+burden+qc)%
+  const ohLine = nonOT.find(l => l.category === 'overheads')
+  if (oh && ohLine) {
+    const expectedOh = ctProductionMfg * (oh.overhead_pct + oh.burden_pct + oh.qc_pct) / 100
+    const ohDelta    = Math.abs(val(ohLine) - expectedOh)
+    if (ohDelta < 0.05)
+      pass('overhead line = production CT × (oh+burden+qc)%',
+        `€${f2(val(ohLine))} = €${f2(ctProductionMfg)} × ${oh.overhead_pct + oh.burden_pct + oh.qc_pct}%`)
+    else
+      fail('overhead line = production CT × (oh+burden+qc)%',
+        `overhead=€${f2(val(ohLine))} expected=€${f2(expectedOh)} (Δ=€${f2(ohDelta)})`)
+
+    // 6d. overhead_detail.base_cost_eur == production CT cost
+    const baseDelta = Math.abs((oh.base_cost_eur ?? 0) - ctProductionMfg)
+    if (baseDelta < 0.05)
+      pass('overhead_detail.base_cost_eur = production CT cost', `€${f2(oh.base_cost_eur)}`)
+    else
+      fail('overhead_detail.base_cost_eur = production CT cost',
+        `base=€${f2(oh.base_cost_eur)} vs CT=€${f2(ctProductionMfg)} (Δ=€${f2(baseDelta)})`)
+  } else {
+    info(`overhead_detail=${!!oh}  overhead line=${!!ohLine} — skipping overhead checks`)
+  }
+
+  // 6e. Material line ≈ material_breakdown formula
+  const matLineTot     = matLineTotRaw  // already computed above
+  const matFormulaTot  = matBreaks.reduce((s, mb) => {
+    const qty   = mb.quantity_kg ?? mb.weight_per_part_kg ?? 0
+    const price = mb.price_per_kg_eur ?? 0
+    const scrap  = mb.scrap_pct ?? ((mb.scrap_factor != null ? (mb.scrap_factor - 1) * 100 : 5))
+    if (qty > 0 && price > 0) {
+      const gross = qty * (1 + scrap / 100)
+      return s + gross * price
+    }
+    return s + (mb.total_cost_eur ?? mb.cost_per_part_eur ?? 0)
+  }, 0)
+  if (matLineTot > 0 && matFormulaTot > 0) {
+    const matDelta = Math.abs(matLineTot - matFormulaTot)
+    if (matDelta < 0.05)
+      pass('Material line ≈ material_breakdown formula', `€${f2(matLineTot)} ≈ €${f2(matFormulaTot)}`)
+    else
+      fail('Material line ≈ material_breakdown formula', `line=€${f2(matLineTot)} formula=€${f2(matFormulaTot)} (Δ=€${f2(matDelta)})`)
+  }
+
+  // 6f. UI directTotal matches overall_cost_eur
+  //     UI: matTotal + (ctProd + setup + tooling) + sdTotal + (ctProd × oh%)
+  const sdTotal      = sdTotalRaw  // already computed above
+  const ohPctTotal   = oh ? oh.overhead_pct + oh.burden_pct + oh.qc_pct : 0
+  const ohTotalUI    = ctProductionMfg * ohPctTotal / 100
+  const uiDirectTotal = matLineTot + ctWithSetup + sdTotal + ohTotalUI
+  const uiDelta       = Math.abs(uiDirectTotal - (d.overall_cost_eur ?? 0))
+  if (uiDelta < 0.50)
+    pass('UI directTotal ≈ overall_cost_eur (Δ < €0.50)',
+      `UI=€${f2(uiDirectTotal)} DB=€${f2(d.overall_cost_eur)} (Δ=€${f2(uiDelta)})`)
+  else
+    fail('UI directTotal ≈ overall_cost_eur (Δ < €0.50)',
+      `UI=€${f2(uiDirectTotal)} DB=€${f2(d.overall_cost_eur)} (Δ=€${f2(uiDelta)}) — user would see mismatch; run fresh estimate`)
+
+  // ── 7. Cost Summary ───────────────────────────────────────────────────────────
+  console.log('\n══ Cost Summary ══')
+  console.log(`  Material              €${f2(matLineTot)}`)
+  console.log(`  Production CT cost    €${f2(ctProductionMfg)}`)
+  console.log(`  Setup / part          €${f2(setupTotalPerPart)}  (÷ ${lotSize} pcs)`)
+  console.log(`  Manufacturing total   €${f2(ctWithSetup)}  (CT + setup)`)
+  console.log(`  Recurring mfg (DB)    €${f2(mfgLinesTotal)}`)
+  console.log(`  Special direct        €${f2(sdTotal)}`)
+  if (oh) console.log(`  Overhead (${oh.overhead_pct}+${oh.burden_pct}+${oh.qc_pct}%)  €${f2(ohTotalUI)}  [base=production CT €${f2(ctProductionMfg)}]`)
+  console.log(`  ─────────────────────────────────`)
+  console.log(`  UI directTotal        €${f2(uiDirectTotal)}`)
+  console.log(`  DB overall_cost_eur   €${f2(d.overall_cost_eur)}`)
+  console.log(`  Delta                 €${f2(uiDelta)}  ${uiDelta < 0.50 ? '✓ MATCH' : '✗ MISMATCH'}`)
+  if (oneTime.length) console.log(`  One-time (NRE)        €${f2(oneTime.reduce((s, l) => s + val(l), 0))}`)
+  console.log(`  lot_size              ${lotSize} pcs`)
+  console.log(`  Overall cost          €${f2(d.overall_cost_eur)}`)
+
+  // ── Summary ───────────────────────────────────────────────────────────────────
+  console.log('\n════════════════════════════════════════════════')
+  console.log('  RESULTS')
+  console.log('════════════════════════════════════════════════')
+  let p = 0, fc = 0
+  for (const r of results) {
+    console.log(`  ${r.s === 'PASS' ? '✓' : '✗'} ${r.t}${r.m ? '\n      → ' + r.m : ''}${r.detail ? ' — ' + r.detail : ''}`)
+    r.s === 'PASS' ? p++ : fc++
+  }
+  console.log('════════════════════════════════════════════════')
+  console.log(`  Total: ${p} PASS / ${fc} FAIL`)
+  console.log('════════════════════════════════════════════════\n')
+  if (fc > 0) {
+    console.log('  Note: FAILs on mfg reconciliation or UI delta mean this quote')
+    console.log('  was estimated before the setup-separation fix. Re-estimate it')
+    console.log('  via the app to pick up the new calculation engine.\n')
+  }
+  process.exitCode = fc > 0 ? 1 : 0
+
+})().catch(e => { console.error('Fatal:', e); process.exit(1) })

@@ -175,6 +175,7 @@ export const costLines = sqliteTable('cost_lines', {
   source_tier:             integer('source_tier').notNull(),
   source_label:            text('source_label'),
   is_assumed:              integer('is_assumed', { mode: 'boolean' }).default(false),
+  is_one_time:             integer('is_one_time', { mode: 'boolean' }).default(false),
   assumption_note:         text('assumption_note'),
   display_order:           integer('display_order'),
   component_quotation_id:  text('component_quotation_id').references(() => quotations.id),

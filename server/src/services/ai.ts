@@ -523,7 +523,7 @@ Required JSON (use this compact format):
   }
 
   // ── Step 8: Persist to DB ────────────────────────────────────────────────────
-  await persistCostEstimate(quotation_id, aiResult)
+  await persistCostEstimate(quotation_id, aiResult, production.lot_size ?? 100)
 
   return {
     confidence_score: aiResult.confidence_score,
@@ -550,6 +550,7 @@ Required JSON (use this compact format):
 async function persistCostEstimate(
   quotationId: string,
   aiResult: CostEstimateResult,
+  lotSize = 100,
 ): Promise<void> {
   // Delete old rows before re-inserting (idempotent re-run support)
   await db.delete(costLines).where(eq(costLines.quotation_id, quotationId))
@@ -578,21 +579,31 @@ async function persistCostEstimate(
     }
   }
 
-  // Manufacturing reconciliation: scale cycle_time_sec in each step so that
-  // sum(rate × ct_hr) matches the manufacturing cost_lines total.
-  // The AI often uses a "pure machining" time internally for machine_cost_eur
-  // that is shorter than the full cycle_time_sec it also reports, causing
-  // CostBreakdownDetail's formula to produce a larger total than cost_lines show.
+  // Manufacturing reconciliation: scale cycle_time_sec so that
+  // sum(rate × ct_hr) = manufacturing_lines_total − amortised_setup_per_part.
+  // This keeps cycle_time_sec as pure PRODUCTION time; setup is shown separately
+  // in CostBreakdownDetail and included in the UI step total.
   const aiMfgLines = (aiResult.cost_lines ?? []).filter(l => l.category === 'manufacturing' && !l.is_one_time)
   const aiMfgTotal = aiMfgLines.reduce((s, l) => s + l.value_eur, 0)
   if (aiMfgTotal > 0) {
+    // Amortised setup per part that the UI will add explicitly to each step total
+    const setupTotalPerPart = (aiResult.cycle_time_steps ?? []).reduce((s, step) => {
+      const rate = (step.machine_rate_eur_hr ?? 0) + (step.labour_rate_eur_hr ?? 0)
+      const setupHr = (step.setup_time_min ?? 0) / 60
+      return s + (lotSize > 0 ? rate * setupHr / lotSize : 0)
+    }, 0)
+    // Production-only target. Guard: if setup ≥ 90% of mfg total the AI likely
+    // excluded setup from the cost_lines — fall back to absorbing everything into CT.
+    const productionMfgTarget = setupTotalPerPart < aiMfgTotal * 0.9
+      ? aiMfgTotal - setupTotalPerPart
+      : aiMfgTotal
     const computedMfgTotal = (aiResult.cycle_time_steps ?? []).reduce((s, step) => {
       const rate = (step.machine_rate_eur_hr ?? 0) + (step.labour_rate_eur_hr ?? 0)
       const ctHr = step.cycle_time_sec != null ? step.cycle_time_sec / 3600 : 0
       return s + rate * ctHr
     }, 0)
-    if (computedMfgTotal > 0.01 && Math.abs(computedMfgTotal - aiMfgTotal) > 0.05) {
-      const ratio = aiMfgTotal / computedMfgTotal
+    if (computedMfgTotal > 0.01 && Math.abs(computedMfgTotal - productionMfgTarget) > 0.05) {
+      const ratio = productionMfgTarget / computedMfgTotal
       for (const step of (aiResult.cycle_time_steps ?? [])) {
         if (step.cycle_time_sec != null) {
           step.cycle_time_sec = parseFloat((step.cycle_time_sec * ratio).toFixed(2))
@@ -649,6 +660,7 @@ async function persistCostEstimate(
       source_tier: line.source_tier,
       source_label: line.source_ref ?? null,
       is_assumed: false,
+      is_one_time: line.is_one_time ?? false,
       display_order: line.sort_order ?? 0,
     })
   }
@@ -781,8 +793,12 @@ export async function persistQuoteFromResult(
 
   const quotationId = inserted[0].id
 
+  // Look up lot_size from the newly-inserted quotation row for setup reconciliation
+  const [insertedQuote] = await db.select({ lot_size: quotations.lot_size })
+    .from(quotations).where(eq(quotations.id, quotationId))
+
   // Persist sub-rows
-  await persistCostEstimate(quotationId, result)
+  await persistCostEstimate(quotationId, result, insertedQuote?.lot_size ?? 100)
 
   return { quotation_id: quotationId }
 }
@@ -901,6 +917,7 @@ Output ONLY valid JSON. No markdown fences. No preamble.
       source_tier: line.source_tier,
       source_label: line.source_ref ?? null,
       is_assumed: false,
+      is_one_time: line.is_one_time ?? false,
       display_order: line.sort_order ?? 0,
     })
   }

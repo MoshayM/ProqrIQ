@@ -327,8 +327,9 @@ export default function CostBreakdownDetail({
     const setupPerPart = lotSize > 0
       ? (s.machine_rate_eur_hr + s.labour_rate_eur_hr) * (s.setup_time_min / 60) / lotSize
       : 0
-    // setupPerPart is informational — already absorbed into the AI-reconciled cycle time
-    return { machCost, labCost, toolCost: s.tooling_cost_eur, setupPerPart, total: machCost + labCost + s.tooling_cost_eur }
+    const productionCost = machCost + labCost + s.tooling_cost_eur  // production time cost (overhead base)
+    return { machCost, labCost, toolCost: s.tooling_cost_eur, setupPerPart, productionCost,
+             total: machCost + labCost + setupPerPart + s.tooling_cost_eur }
   })
   const mfgTotal = stepCalcs.reduce((a, s) => a + s.total, 0)
 
@@ -337,8 +338,9 @@ export default function CostBreakdownDetail({
   )
   const sdTotal = sdLines.reduce((a, l) => a + (l.value_eur ?? (l as any).cost_eur ?? 0), 0)
 
-  // Always use live mfgTotal as overhead base so overhead updates as user edits steps
-  const ohBase    = mfgTotal
+  // Overhead base = production time cost only (machine + labour × CT), excluding amortised setup.
+  // Setup is a separate cost component and does not attract overhead in this model.
+  const ohBase    = stepCalcs.reduce((a, s) => a + s.productionCost, 0)
   const ohAmount  = ohBase * ohEdit.overhead_pct / 100
   const burdenAmt = ohBase * ohEdit.burden_pct   / 100
   const qcAmt     = ohBase * ohEdit.qc_pct       / 100
@@ -655,7 +657,7 @@ export default function CostBreakdownDetail({
                           </div>
                           {c.setupPerPart > 0 && (
                             <p className="text-[9px] text-gray-400 mt-1 italic">
-                              * Setup cost (€{f2(c.setupPerPart)}/part) is factored into the AI-reconciled cycle time above
+                              Setup amortised over {lotSize} parts: €{f2(c.setupPerPart)}/part included in step total
                             </p>
                           )}
                         </div>

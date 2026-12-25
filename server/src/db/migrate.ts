@@ -390,4 +390,7 @@ export async function runMigrations(client: Client): Promise<void> {
 
   // quotations — user-saved manual costing overrides
   await exec(client, `ALTER TABLE quotations ADD COLUMN costing_overrides_json TEXT`)
+
+  // cost_lines — flag one-time / NRE lines (tooling, NRE) so they are excluded from recurring totals
+  await exec(client, `ALTER TABLE cost_lines ADD COLUMN is_one_time INTEGER NOT NULL DEFAULT 0`)
 }
