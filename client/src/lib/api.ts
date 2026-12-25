@@ -85,7 +85,8 @@ export const api = {
     get:        (id: string)             => client.get(`/parts/${id}`).then(d),
     create:     (data: unknown)          => client.post('/parts', data).then(d),
     update:     (id: string, u: unknown) => client.patch(`/parts/${id}`, u).then(d),
-    drawingUrl: (id: string)             => `${client.defaults.baseURL}/parts/${id}/drawing`,
+    drawingUrl:    (id: string)              => `${client.defaults.baseURL}/parts/${id}/drawing`,
+    uploadDrawing: (id: string, file: File) => { const fd = new FormData(); fd.append('file', file); return client.post(`/parts/${id}/drawing`, fd).then(d) },
   },
   quotes: {
     list:       (params?: Record<string, unknown>) => client.get('/quotations', { params }).then(pl),

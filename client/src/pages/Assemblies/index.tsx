@@ -1,10 +1,11 @@
-import React, { useState } from 'react'
+import React, { useState, useRef } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
 import { motion, AnimatePresence } from 'framer-motion'
-import { Plus, Eye, Trash2, ChevronLeft, Loader2, X, Layers, Package, Link2, ShoppingCart, Download, Zap } from 'lucide-react'
+import { Plus, Eye, Trash2, ChevronLeft, Loader2, X, Layers, Package, Link2, ShoppingCart, Download, Zap, Upload, FileText } from 'lucide-react'
+import DrawingThumbnail from '../../components/DrawingThumbnail'
 import { api } from '../../lib/api'
 import { exportAssemblyToPDF } from '../../services/pdfExport'
 import { useAuth } from '../../hooks/useAuth'
@@ -90,6 +91,8 @@ function AddComponentModal({ assemblyId, onClose }: { assemblyId: string; onClos
   const [commodityType, setCommodityType] = useState('cnc_machining')
   const [unitCost, setUnitCost] = useState(0)
   const [purchasedName, setPurchasedName] = useState('')
+  const [drawingFile, setDrawingFile] = useState<File | null>(null)
+  const drawingInputRef = useRef<HTMLInputElement>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const { data: quotes = [] } = useQuery<Quotation[]>({
@@ -115,6 +118,9 @@ function AddComponentModal({ assemblyId, onClose }: { assemblyId: string; onClos
     setIsSubmitting(true)
     try {
       const part = await api.parts.create({ name: partName, commodity_type: commodityType })
+      if (drawingFile) {
+        try { await api.parts.uploadDrawing(part.id, drawingFile) } catch { /* non-fatal */ }
+      }
       const quote = await api.quotes.create({ part_id: part.id, quote_type: 'individual' })
       await api.assemblies.addComponent(assemblyId, { component_type: 'machined_part', child_quotation_id: quote.id, quantity })
       queryClient.invalidateQueries({ queryKey: ['assembly-components', assemblyId] })
@@ -229,6 +235,33 @@ function AddComponentModal({ assemblyId, onClose }: { assemblyId: string; onClos
                 <label className={LABEL_CLS}>Quantity</label>
                 <input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} className={INPUT_CLS} />
               </div>
+              {/* Drawing upload */}
+              <div>
+                <label className={LABEL_CLS}>Drawing (optional)</label>
+                <input
+                  ref={drawingInputRef}
+                  type="file"
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.step,.stp,.iges,.igs,.stl,.obj,.dxf"
+                  className="hidden"
+                  onChange={e => { const f = e.target.files?.[0]; if (f) setDrawingFile(f); e.target.value = '' }}
+                />
+                {drawingFile ? (
+                  <div className="flex items-center gap-2 p-2 rounded-lg border border-brand/20 bg-brand/5">
+                    <DrawingThumbnail file={drawingFile} fileName={drawingFile.name} size="sm" />
+                    <span className="text-xs text-[#4a5568] flex-1 truncate">{drawingFile.name}</span>
+                    <button type="button" onClick={() => setDrawingFile(null)}
+                      className="text-[#9aa3b2] hover:text-red-500 transition-colors">
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => drawingInputRef.current?.click()}
+                    className="w-full flex items-center justify-center gap-2 p-3 rounded-lg border-2 border-dashed border-[#c8cdd8] hover:border-brand hover:bg-brand/5 transition-colors text-xs text-[#9aa3b2] hover:text-brand">
+                    <Upload className="w-4 h-4" />
+                    Attach drawing file (PDF, PNG, STL, DXF…)
+                  </button>
+                )}
+              </div>
               <Button variant="primary" onClick={handleNewPart} loading={isSubmitting} disabled={!partName.trim()} className="w-full">
                 Create &amp; Add Part
               </Button>
@@ -342,11 +375,20 @@ function BomTree({ components, onRemove, removing }: {
                     </div>
                   </div>
 
-                  {/* Qty */}
-                  <div className="col-span-2 text-center">
+                  {/* Qty + drawing indicator */}
+                  <div className="col-span-2 flex items-center justify-center gap-1.5">
                     <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-surface-3 text-xs font-semibold text-[#4a5568]">
                       {comp.quantity}
                     </span>
+                    {comp.child_quotation && (
+                      <Link
+                        to={`/quotes/${comp.child_quotation.id}`}
+                        title="Open quote / drawing viewer"
+                        className="text-[#c8cdd8] hover:text-brand transition-colors opacity-0 group-hover:opacity-100"
+                      >
+                        <FileText className="w-3 h-3" />
+                      </Link>
+                    )}
                   </div>
 
                   {/* Unit cost */}

@@ -8,7 +8,7 @@ import {
   Upload, RefreshCw, X, Play, Eye, Trash2, ChevronLeft, AlertCircle, CheckCircle,
   Clock, Zap, AlertTriangle, Download, FileText, Layers, Wand2, FolderOpen,
   ScanSearch, CheckSquare, ArrowRight, Edit2, Plus, Link2, Loader2, FileSpreadsheet,
-  HelpCircle, Check, BarChart2,
+  HelpCircle, Check, BarChart2, ChevronDown, ChevronUp,
 } from 'lucide-react'
 import { api } from '../../lib/api'
 import { exportQuoteToPDF, exportBatchToPDF } from '../../services/pdfExport'
@@ -26,6 +26,7 @@ import { usePageTitle } from '../../hooks/usePageTitle'
 import { UpgradeGate } from '../../components/ui/UpgradeGate'
 import { useSubscription } from '../../hooks/useSubscription'
 import { useBatchStream } from '../../hooks/useBatchStream'
+import DrawingThumbnail from '../../components/DrawingThumbnail'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -271,6 +272,109 @@ function ResolutionParamForm({ item, sharedParams, getNotes, isPending, onApply 
   )
 }
 
+// ─── INLINE COST PANEL (per completed batch item) ────────────────────────────
+
+interface CostLine { id: string; category: string; label: string; value_eur: number; source_tier: number; notes: string | null }
+
+function BatchItemCostPanel({ quotationId, onExportPdf }: { quotationId: string; onExportPdf?: () => void }) {
+  const { data: costLines, isLoading } = useQuery<CostLine[]>({
+    queryKey: ['cost-lines', quotationId],
+    queryFn: () => api.costLines(quotationId).list(),
+  })
+  const { data: quote } = useQuery<any>({
+    queryKey: ['quote', quotationId],
+    queryFn:  () => api.quotes.get(quotationId),
+  })
+
+  if (isLoading) return (
+    <div className="px-4 pb-3 space-y-1.5">
+      {[1,2,3].map(i => <Skeleton key={i} variant="line" height="14px" />)}
+    </div>
+  )
+
+  const groups: Record<string, CostLine[]> = {}
+  ;(costLines ?? []).forEach(cl => {
+    if (!groups[cl.category]) groups[cl.category] = []
+    groups[cl.category].push(cl)
+  })
+
+  const GROUP_LABELS: Record<string, string> = {
+    material:       'Material',
+    manufacturing:  'Manufacturing',
+    overhead:       'Overhead',
+    special_direct: 'Special / Direct',
+  }
+
+  const TIER_COLORS: Record<number, string> = {
+    1: 'bg-green-50 text-green-700',
+    2: 'bg-blue-50 text-blue-700',
+    3: 'bg-amber-50 text-amber-700',
+    4: 'bg-orange-50 text-orange-700',
+    5: 'bg-[#f1f3f7] text-[#9aa3b2]',
+  }
+
+  const totalCost   = quote?.overall_cost_eur ?? quote?.cost_eur ?? 0
+  const marginPct   = quote?.margin_pct       ?? 16
+  const finalPrice  = quote?.final_price_eur  ?? (totalCost * (1 + marginPct / 100))
+  const fmtEur = (n: number) => `€ ${n.toFixed(2)}`
+
+  return (
+    <div className="border-t border-brand/10 bg-[#fafbfd] px-4 py-3 space-y-3">
+      {Object.entries(groups).map(([cat, lines]) => (
+        <div key={cat}>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-[#9aa3b2] mb-1">
+            {GROUP_LABELS[cat] ?? cat}
+          </p>
+          <table className="w-full text-xs">
+            <tbody>
+              {lines.map(cl => (
+                <tr key={cl.id} className="border-b border-[#f1f3f7] last:border-0">
+                  <td className="py-1 pr-3 text-[#4a5568] flex-1">{cl.label}</td>
+                  <td className="py-1 pr-3 text-right font-mono text-[#0f1729] whitespace-nowrap">{fmtEur(cl.value_eur)}</td>
+                  <td className="py-1 text-right">
+                    <span className={cn('inline-flex items-center px-1.5 py-0 rounded text-[9px] font-semibold', TIER_COLORS[cl.source_tier] ?? TIER_COLORS[5])}>
+                      T{cl.source_tier}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+
+      {/* Summary footer */}
+      <div className="border-t border-[#e5e8ef] pt-2 space-y-1">
+        <div className="flex justify-between text-xs">
+          <span className="text-[#4a5568]">Total Cost (pre-margin)</span>
+          <span className="font-mono font-semibold text-[#0f1729]">{fmtEur(totalCost)}</span>
+        </div>
+        <div className="flex justify-between text-xs">
+          <span className="text-[#9aa3b2]">Margin ({marginPct}%)</span>
+          <span className="font-mono text-[#9aa3b2]">{fmtEur(totalCost * marginPct / 100)}</span>
+        </div>
+        <div className="flex justify-between text-sm font-semibold border-t border-[#e5e8ef] pt-1 mt-1">
+          <span className="text-[#0f1729]">Final Price</span>
+          <span className="font-mono text-brand">{fmtEur(finalPrice)}</span>
+        </div>
+      </div>
+
+      {onExportPdf && (
+        <div className="flex justify-end pt-1">
+          <button
+            type="button"
+            onClick={onExportPdf}
+            className="inline-flex items-center gap-1.5 text-xs text-brand hover:underline"
+          >
+            <FileText className="w-3 h-3" />
+            Download detailed PDF
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ─── BATCH DETAIL VIEW ───────────────────────────────────────────────────────
 
 function BatchDetail({ id }: { id: string }) {
@@ -280,6 +384,7 @@ function BatchDetail({ id }: { id: string }) {
   const [isExportingPdf,   setIsExportingPdf]   = useState(false)
   const [downloadingItemPdf,   setDownloadingItemPdf]   = useState<string | null>(null)
   const [downloadingItemExcel, setDownloadingItemExcel] = useState<string | null>(null)
+  const [expandedCosts, setExpandedCosts] = useState<Set<string>>(new Set())
   const { canUse, plan } = useSubscription()
   const { user } = useAuth()
 
@@ -504,6 +609,22 @@ function BatchDetail({ id }: { id: string }) {
 
   const completedItems = batch.items.filter(i => i.status === 'completed' && i.quotation_id)
   const isActive       = batch.status === 'processing' || batch.status === 'queued'
+
+  // ── Fetch real cost/price for the comparison table ───────────────────────────
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const { data: completedQuotesMap } = useQuery<Record<string, { overall_cost_eur: number; final_price_eur: number }>>({
+    queryKey: ['batch-quote-costs', id, completedItems.map(i => i.quotation_id).join(',')],
+    queryFn: async () => {
+      const results: any[] = await Promise.all(completedItems.map(item => api.quotes.get(item.quotation_id!)))
+      return Object.fromEntries(
+        results.map((q, idx) => [completedItems[idx].quotation_id!, {
+          overall_cost_eur: q.overall_cost_eur ?? q.cost_eur ?? 0,
+          final_price_eur:  q.final_price_eur  ?? 0,
+        }])
+      )
+    },
+    enabled: completedItems.length > 0,
+  })
 
   // ── Stats for the summary header ────────────────────────────────────────────
   const statCards = [
@@ -879,6 +1000,26 @@ function BatchDetail({ id }: { id: string }) {
                             <Eye className="w-3 h-3" /> View Quote
                           </Link>
                         )}
+                        {item.quotation_id && item.status === 'completed' && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedCosts(prev => {
+                              const n = new Set(prev)
+                              n.has(item.id) ? n.delete(item.id) : n.add(item.id)
+                              return n
+                            })}
+                            className={cn(
+                              'inline-flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-md border transition-colors',
+                              expandedCosts.has(item.id)
+                                ? 'text-navy border-navy/30 bg-navy/5'
+                                : 'text-[#9aa3b2] border-[#e5e8ef] hover:text-navy hover:border-navy/30 hover:bg-navy/5',
+                            )}
+                          >
+                            <BarChart2 className="w-3 h-3" />
+                            Cost Detail
+                            {expandedCosts.has(item.id) ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                          </button>
+                        )}
                         {item.quotation_id && (
                           <>
                             <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs"
@@ -909,6 +1050,22 @@ function BatchDetail({ id }: { id: string }) {
                           </>
                         )}
                       </div>
+
+                      {/* ── Inline cost breakdown panel ──────────────────────── */}
+                      <AnimatePresence>
+                        {expandedCosts.has(item.id) && item.quotation_id && (
+                          <motion.div
+                            initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
+                            transition={{ duration: 0.2 }}
+                            className="overflow-hidden"
+                          >
+                            <BatchItemCostPanel
+                              quotationId={item.quotation_id}
+                              onExportPdf={() => handleItemPdf(item)}
+                            />
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
 
                       {/* ── Full edit panel (for queued/completed items) ─────── */}
                       <AnimatePresence>
@@ -1025,13 +1182,34 @@ function BatchDetail({ id }: { id: string }) {
                           </span>
                         ) : '—'}
                       </td>
-                      <td className="py-2 pr-4 text-right font-mono text-[#0f1729]">—</td>
-                      <td className="py-2 text-right font-mono font-semibold text-[#0f1729]">—</td>
+                      <td className="py-2 pr-4 text-right font-mono text-[#0f1729]">
+                        {item.quotation_id && completedQuotesMap?.[item.quotation_id]
+                          ? `€ ${completedQuotesMap[item.quotation_id].overall_cost_eur.toFixed(2)}`
+                          : '—'}
+                      </td>
+                      <td className="py-2 text-right font-mono font-semibold text-brand">
+                        {item.quotation_id && completedQuotesMap?.[item.quotation_id]
+                          ? `€ ${completedQuotesMap[item.quotation_id].final_price_eur.toFixed(2)}`
+                          : '—'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
+                {completedQuotesMap && completedItems.length >= 2 && (() => {
+                  const totalCost  = completedItems.reduce((s, it) => s + (it.quotation_id ? (completedQuotesMap[it.quotation_id]?.overall_cost_eur ?? 0) : 0), 0)
+                  const totalPrice = completedItems.reduce((s, it) => s + (it.quotation_id ? (completedQuotesMap[it.quotation_id]?.final_price_eur  ?? 0) : 0), 0)
+                  return (
+                    <tfoot>
+                      <tr className="border-t-2 border-[#e5e8ef] bg-surface-2">
+                        <td colSpan={3} className="py-2 pr-4 text-right text-xs font-semibold text-[#4a5568]">Batch Total</td>
+                        <td className="py-2 pr-4 text-right font-mono font-semibold text-[#0f1729]">€ {totalCost.toFixed(2)}</td>
+                        <td className="py-2 text-right font-mono font-semibold text-brand">€ {totalPrice.toFixed(2)}</td>
+                      </tr>
+                    </tfoot>
+                  )
+                })()}
               </table>
-              <p className="text-[10px] text-[#9aa3b2] mt-2">Open individual quotes to see full cost breakdown. Use "Export All PDF" for a complete report.</p>
+              <p className="text-[10px] text-[#9aa3b2] mt-2">Click "Cost Detail" on any item above to see the full breakdown. Use "Export All PDF" for a complete report.</p>
             </div>
           </CardContent>
         </Card>
@@ -1412,14 +1590,15 @@ function UnifiedUploadMode({ onCreated }: { onCreated: () => void }) {
                 {/* Drawing assignment */}
                 <div className="flex items-center gap-2 flex-wrap">
                   {row.drawing_file ? (
-                    <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-brand/10 text-brand text-xs font-medium">
-                      <FileText className="w-3 h-3" />{row.drawing_filename}
+                    <div className="flex items-center gap-1.5">
+                      <DrawingThumbnail file={row.drawing_file} fileName={row.drawing_filename} size="xs" />
+                      <span className="text-xs text-[#4a5568] max-w-[120px] truncate">{row.drawing_filename}</span>
                       <button type="button"
                         onClick={() => updateRow(row._id, { drawing_file: null, drawing_filename: '', match_status: 'missing' })}
-                        className="text-brand/60 hover:text-red-500 ml-0.5">
+                        className="text-[#9aa3b2] hover:text-red-500 transition-colors">
                         <X className="w-3 h-3" />
                       </button>
-                    </span>
+                    </div>
                   ) : (
                     <span className="text-xs text-[#9aa3b2]">No drawing —</span>
                   )}
@@ -1625,7 +1804,7 @@ function UnifiedUploadMode({ onCreated }: { onCreated: () => void }) {
               return (
                 <div key={f.name} className="rounded-xl border border-[#e5e8ef] p-3 space-y-2 bg-white">
                   <div className="flex items-center gap-2">
-                    <FileText className="w-4 h-4 text-brand shrink-0" />
+                    <DrawingThumbnail file={f} fileName={f.name} size="xs" />
                     <span className="text-xs font-medium text-[#0f1729] flex-1 truncate">{f.name}</span>
                     {ai && !ai.error && (
                       <span className="text-[10px] bg-brand/10 text-brand px-1.5 py-0.5 rounded font-medium">

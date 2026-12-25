@@ -4,6 +4,7 @@ import { db, parts, auditLog } from '../db/index'
 import { eq, desc } from 'drizzle-orm'
 import { z } from 'zod'
 import { validate } from '../middleware/validate'
+import { drawingUpload, saveUploadedFile } from '../middleware/upload'
 import path from 'path'
 import fs from 'fs'
 
@@ -184,6 +185,37 @@ router.patch('/:id', requireAuth, requireRole(['engineer', 'admin', 'developer']
       error: 'Internal server error',
       error_code: 'INTERNAL_ERROR',
     })
+  }
+})
+
+// POST /parts/:id/drawing — attach a drawing file to an existing part (no AI)
+router.post('/:id/drawing', requireAuth, drawingUpload, async (req: Request, res: Response) => {
+  try {
+    const userId = (req as any).user?.id ?? 'system'
+    const file = req.file
+    if (!file) return res.status(400).json({ success: false, error: 'No file uploaded' })
+
+    const [existing] = await db.select({ id: parts.id }).from(parts).where(eq(parts.id, req.params.id)).limit(1)
+    if (!existing) return res.status(404).json({ success: false, error: 'Part not found' })
+
+    let drawingPath: string | null = null
+    try {
+      drawingPath = await saveUploadedFile(file, 'drawings')
+    } catch {
+      return res.status(500).json({ success: false, error: 'File storage unavailable' })
+    }
+
+    await db.update(parts).set({ drawing_path: drawingPath }).where(eq(parts.id, req.params.id))
+    await db.insert(auditLog).values({
+      action: 'drawing_uploaded', entity_type: 'part',
+      entity_id: req.params.id, user_id: userId,
+      details: JSON.stringify({ file: file.originalname }),
+    })
+
+    return res.json({ success: true, drawing_path: drawingPath })
+  } catch (err) {
+    console.error('Drawing upload error:', err)
+    return res.status(500).json({ success: false, error: 'Internal server error' })
   }
 })
 
