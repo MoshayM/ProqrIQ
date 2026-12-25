@@ -441,7 +441,7 @@ ${kbEntriesText}
     • machine_rate_eur_hr and labour_rate_eur_hr: REQUIRED in every cycle_time_step
     • machining_params, machine_rate_basis, weight_calc, and feasibility_checks are REQUIRED — do not omit them to save tokens
 11. Every cycle_time_step MUST include machine_rate_eur_hr (€/hr for the machine) and labour_rate_eur_hr (€/hr for the operator). These are the hourly rates, not the per-part costs. Use regional benchmark rates if not in KB.
-12. Always include overhead_detail with overhead_pct, burden_pct, qc_pct (all as percentages 0-100), and base_cost_eur (the manufacturing cost the percentages apply to).
+12. Always include overhead_detail with overhead_pct, burden_pct, qc_pct (all as percentages 0-100), and base_cost_eur. IMPORTANT: base_cost_eur MUST equal the manufacturing cycle time cost ONLY — the sum of (machine_rate_eur_hr + labour_rate_eur_hr) × cycle_time_hr across all cycle_time_steps. Do NOT include material cost or special_direct in the overhead base. Overhead applies to manufacturing operations only.
 13. For every cycle_time_step include "machining_params" with the physics parameters for that operation. Examples:
     MILLING: {"category":"milling","subtype":"face_milling","feature_description":"Top face 120×80mm","milling_axes":"3-axis","num_setups":1,"tool_diameter_mm":80,"num_teeth":8,"max_cutting_depth_ap_mm":2.5,"feed_per_tooth_fz_mm":0.12,"cutting_speed_vc_m_min":180,"cutting_width_factor_pct":65,"shear_strength_mpa":null,"feature_length_mm":120,"feature_width_mm":80,"feature_depth_mm":2.5,"tool_move_time_s":2.0,"operations_count":1}
     TURNING: {"category":"turning","subtype":"external_longitudinal","feature_description":"Outer Ø45mm L=60mm","min_diameter_mm":42,"max_diameter_mm":45,"horizontal_length_mm":60,"feed_per_rev_fn_mm":0.35,"cutting_speed_vc_m_min":280,"max_layer_width_mm":2.0,"tool_move_time_s":1.0,"operations_count":2}
@@ -599,6 +599,37 @@ async function persistCostEstimate(
         }
       }
     }
+  }
+
+  // Overhead reconciliation: CostBreakdownDetail applies overhead percentages to mfgTotal only.
+  // Recompute the overhead cost_line using finalMfgTotal × AI-provided percentages so both
+  // the stored overall_cost_eur and the UI formula produce the same number.
+  const finalMfgTotalForOh = (aiResult.cycle_time_steps ?? []).reduce((s, step) => {
+    const rate = (step.machine_rate_eur_hr ?? 0) + (step.labour_rate_eur_hr ?? 0)
+    const ctHr = step.cycle_time_sec != null ? step.cycle_time_sec / 3600 : 0
+    return s + rate * ctHr
+  }, 0)
+  const oh = aiResult.overhead_detail
+  if (oh && finalMfgTotalForOh > 0.001) {
+    const computedOh = parseFloat(
+      (finalMfgTotalForOh * (oh.overhead_pct + oh.burden_pct + oh.qc_pct) / 100).toFixed(4),
+    )
+    const ohLine = (aiResult.cost_lines ?? []).find(l => l.category === 'overheads' && !l.is_one_time)
+    if (ohLine) {
+      ohLine.value_eur = computedOh
+    } else if (computedOh > 0.001) {
+      ;(aiResult.cost_lines ??= []).push({
+        category: 'overheads',
+        label: 'Overhead + Burden + QC',
+        value_eur: computedOh,
+        source_tier: 3,
+        source_ref: null,
+        is_one_time: false,
+        notes: null,
+        sort_order: 90,
+      } as AICostLine)
+    }
+    oh.base_cost_eur = parseFloat(finalMfgTotalForOh.toFixed(4))
   }
 
   // Recompute overall cost from adjusted lines so the hero total matches the detail sum

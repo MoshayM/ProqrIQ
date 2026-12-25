@@ -321,11 +321,14 @@ export default function CostBreakdownDetail({
   const matTotal = matCalcs.reduce((a, m) => a + m.netCost, 0)
 
   const stepCalcs = stepEdits.map(s => {
-    const ctHr     = s.cycle_time_min / 60
-    const machCost = s.machine_rate_eur_hr * ctHr
-    const labCost  = s.labour_rate_eur_hr  * ctHr
-    // Setup is captured by the AI as a separate Tooling NRE cost_line; not added per-step
-    return { machCost, labCost, toolCost: s.tooling_cost_eur, total: machCost + labCost + s.tooling_cost_eur }
+    const ctHr         = s.cycle_time_min / 60
+    const machCost     = s.machine_rate_eur_hr * ctHr
+    const labCost      = s.labour_rate_eur_hr  * ctHr
+    const setupPerPart = lotSize > 0
+      ? (s.machine_rate_eur_hr + s.labour_rate_eur_hr) * (s.setup_time_min / 60) / lotSize
+      : 0
+    // setupPerPart is informational — already absorbed into the AI-reconciled cycle time
+    return { machCost, labCost, toolCost: s.tooling_cost_eur, setupPerPart, total: machCost + labCost + s.tooling_cost_eur }
   })
   const mfgTotal = stepCalcs.reduce((a, s) => a + s.total, 0)
 
@@ -637,6 +640,11 @@ export default function CostBreakdownDetail({
                             result={`€${f2(c.labCost)}`}
                           />
                           <FormulaRow
+                            label="Setup / part"
+                            formula={`(€${fR(e.machine_rate_eur_hr)}+€${fR(e.labour_rate_eur_hr)})/hr × ${f2(e.setup_time_min)} min ÷ ${lotSize} pcs`}
+                            result={`€${f2(c.setupPerPart)}`}
+                          />
+                          <FormulaRow
                             label="Tooling"
                             formula="per part amortised"
                             result={`€${f2(c.toolCost)}`}
@@ -645,6 +653,11 @@ export default function CostBreakdownDetail({
                             <span className="text-xs font-bold text-[#1e2d4e]">Step total</span>
                             <span className="font-mono text-xs font-bold text-[#1e2d4e]">€{f2(c.total)}</span>
                           </div>
+                          {c.setupPerPart > 0 && (
+                            <p className="text-[9px] text-gray-400 mt-1 italic">
+                              * Setup cost (€{f2(c.setupPerPart)}/part) is factored into the AI-reconciled cycle time above
+                            </p>
+                          )}
                         </div>
 
                         {/* Machining parameters display */}
@@ -717,7 +730,9 @@ export default function CostBreakdownDetail({
         />
         {ohOpen && (
           <div className="px-4 py-3 space-y-2">
-            <p className="text-xs text-gray-400">Base: manufacturing cost (€{f2(ohBase)})</p>
+            <p className="text-xs text-gray-400">
+              Base: manufacturing cycle cost (€{f2(ohBase)}) — machine + labour rates × cycle times
+            </p>
             <div className="grid grid-cols-2 gap-x-8 gap-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-gray-500 text-xs">Factory overhead</span>
